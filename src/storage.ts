@@ -1,6 +1,6 @@
 // Saved designs in IndexedDB (plan 02b T14). Independent of engine modules except types and clamp().
 import { clamp } from './state';
-import type { DesignState } from './engine/types';
+import type { DesignState, FontBlob, LogoBlob } from './engine/types';
 
 const DB = 'cap-embroidery';
 const STORE = 'designs';
@@ -13,8 +13,7 @@ const MAX_FONT = 10 * 1024 * 1024;
 const MAX_NAME = 80;
 const MAX_DESIGNS = 500;
 
-export interface LogoBlob { bytes: ArrayBuffer; type: string; name: string }
-export interface FontBlob { bytes: ArrayBuffer; name: string }
+export type { FontBlob, LogoBlob };
 interface DesignRecord { v: 1; id: string; name: string; savedAt: number; state: DesignState; logo?: LogoBlob; font?: FontBlob }
 export interface DesignInfo { id: string; name: string; savedAt: number }
 export interface LoadedDesign extends DesignInfo {

@@ -4,13 +4,14 @@ import { exportPng, exportSvg, specMd } from './exports';
 import { FONTS, getCustomFont, loadFont, registerCustomFont } from './fonts';
 import { loadCustomFontFile } from './customFont';
 import { layout } from './layout';
-import { inkSize, paint } from './paint';
-import { initScene, type SceneApi } from './scene';
+import { bbox, inkSize as paintInk, MASK_PAD, paint } from './paint';
+import type { SceneApi } from './scene';
 import { starPath } from './star';
 import { checkDesign, PPM, type MaskIn } from './stitch';
 import type { StitchJob, StitchResult } from './stitch.worker';
-import type { CheckReport, CustomFont, DesignState, Engine, Layout, LogoAsset, ViewName } from './types';
-import { decalGeometry } from './wrap';
+import type {
+  CheckReport, CustomFont, DesignState, Engine, EngineStatus, Finding, FlatOpts, Layout, LogoAsset, PathCmd, ViewName,
+} from './types';
 
 /** Engine plus hooks only main.ts/app.ts need. */
 export interface EngineX extends Engine {
@@ -40,15 +41,33 @@ export function planJobs(prev: DesignState | null, next: DesignState, force: { l
 }
 
 const STAR: LogoAsset = { kind: 'star', aspect: 1, path: starPath(), warnings: [] };
+const PREVIEW_FAILED = "The 3D preview couldn't load. Reload the page to try again.";
 const MISSING_FONT = "This design uses a custom font that isn't on this device.";
+const nope = (w: string) => () => { throw new Error(`not implemented (${w})`); };
+const BOX_W = 100, BOX_H = 60;
+
+/** Maps a finding's mask-mm points to artwork coords: mm from the centre of the artwork canvas, y down. */
+export function toArtwork(f: Finding, l: Layout, lg: LogoAsset | null): Finding {
+  if (!f.at || (f.part !== 'text' && f.part !== 'logo')) return f;
+  let b0: number, b1: number;
+  if (f.part === 'text') [b0, b1] = bbox(l.text);
+  else {
+    const h = (l.logo!.size * Math.hypot(1, lg?.aspect || 1)) / 2;
+    b0 = l.logo!.cx - h; b1 = l.logo!.cy - h;
+  }
+  return { ...f, at: f.at.map((p) => ({ x: p.x - MASK_PAD + b0 + l.ox - l.W / 2, y: p.y - MASK_PAD + b1 + l.oy - l.H / 2 })) };
+}
+
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export async function createEngine(view: HTMLElement, flat: HTMLElement, initial: DesignState): Promise<EngineX> {
+/** `flat` is the legacy v0.1 artwork element (removed in U16); the new UI owns its canvases via `drawFlat`. */
+export async function createEngine(view: HTMLElement, initial: DesignState, flat?: HTMLElement): Promise<EngineX> {
   let state = clamp(initial);
   let applied: DesignState | null = null;
   let logo: LogoAsset | null = null;
   let customInfo: CustomFont | null = null;
   let logoDirty = false, fontDirty = false;
+  let decalGeometry: typeof import('./wrap').decalGeometry | null = null;
   let scene: SceneApi | null = null, pushed = false, bumpDirty = true;
   let curView: ViewName = 'left';
   let L: Layout | null = null, usedLogo: LogoAsset | null = null, usedState: DesignState | null = null;
@@ -56,6 +75,15 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
   let geoKey = '', placementMM: number | null = null;
   let report: CheckReport | null = null;
   let warnedMissing = false;
+  let status: EngineStatus = { scene: 'loading', checking: false };
+  const statusCbs: ((s: EngineStatus) => void)[] = [];
+  const setStatus = (p: Partial<EngineStatus>) => {
+    const next = { ...status, ...p };
+    if (next.scene === status.scene && next.checking === status.checking) return;
+    status = next;
+    statusCbs.forEach((cb) => cb({ ...status }));
+  };
+  let inkCache: { w: number; h: number } | null = null;
 
   const changeCbs: (() => void)[] = [], reportCbs: ((r: CheckReport) => void)[] = [], errorCbs: ((m: string) => void)[] = [];
   let earlyErrors: string[] = [];
@@ -63,11 +91,12 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
     if (errorCbs.length) errorCbs.forEach((cb) => cb(m)); else earlyErrors.push(m);
   };
   const changed = () => changeCbs.forEach((cb) => cb());
+  let changePending = false; // fired from step(), once the change is laid out and painted
 
   const colorCv = document.createElement('canvas'), bumpCv = document.createElement('canvas');
   const flatCv = document.createElement('canvas');
   flatCv.style.cssText = 'max-width:100%;height:auto';
-  flat.replaceChildren(flatCv);
+  flat?.replaceChildren(flatCv);
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
 
   const effLogo = (s: DesignState) => logo ?? (s.logoSize > 0 ? STAR : null);
@@ -78,11 +107,15 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
 
   // ---- stitch check: debounced, worker with main-thread fallback, stale results dropped ----
   let worker: Worker | null = null, workerDead = false, jobId = 0, stitchTimer: ReturnType<typeof setTimeout> | undefined;
-  const deliver = (id: number, r: CheckReport, l: Layout) => {
+  const deliver = (id: number, r: CheckReport, l: Layout, lg: LogoAsset | null) => {
     if (id !== jobId) return;
-    const findings = [...r.findings];
-    if (l.missing.length) findings.push({ level: 'WARN', msg: `No glyph for: ${l.missing.join(' ')}` });
-    report = { ...r, findings };
+    const findings = r.findings.map((f) => toArtwork(f, l, lg));
+    // the character would silently disappear from the stitch file, so this is a FAIL
+    if (l.missing.length)
+      findings.push({ level: 'FAIL', code: 'missing-glyph', part: 'text', count: l.missing.length, chars: l.missing.join(''),
+        msg: `No glyph for: ${l.missing.join(' ')}` });
+    report = { ...r, findings, pass: !findings.some((f) => f.level === 'FAIL') };
+    setStatus({ checking: false });
     reportCbs.forEach((cb) => cb(report!));
   };
   const mask = (l: Layout, s: DesignState, name: 'text' | 'logo', lg: LogoAsset | null): MaskIn | null => {
@@ -94,27 +127,28 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
     return { name, w: c.width, h: c.height, data };
   };
   const runStitch = () => {
-    if (!L || !usedState) return;
+    if (!L || !usedState) { setStatus({ checking: false }); return; }
     const l = L, s = usedState, lg = usedLogo;
     const id = ++jobId;
     const masks = (['text', 'logo'] as const).map((n) => mask(l, s, n, lg)).filter((m): m is MaskIn => !!m);
-    const ink = inkSize(colorCv, ppmFor(l)); // colorCv still holds this layout (paint is synchronous)
+    const ink = paintInk(colorCv, ppmFor(l)); // colorCv still holds this layout (paint is synchronous)
     const job: StitchJob = { id, masks, xh: l.xh, inkW: ink.w, inkH: ink.h };
-    const local = () => deliver(id, checkDesign(job), l);
+    const local = () => deliver(id, checkDesign(job), l, lg);
     if (workerDead) return local();
     try {
       worker ??= new Worker(new URL('./stitch.worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (e: MessageEvent<StitchResult>) => deliver(e.data.id, e.data.report, l);
+      worker.onmessage = (e: MessageEvent<StitchResult>) => deliver(e.data.id, e.data.report, l, lg);
       worker.onerror = () => { workerDead = true; worker = null; local(); };
       worker.postMessage(job, masks.map((m) => m.data.buffer));
     } catch {
       workerDead = true; worker = null; local();
     }
   };
-  const scheduleStitch = () => { clearTimeout(stitchTimer); stitchTimer = setTimeout(runStitch, 400); };
+  const scheduleStitch = () => { setStatus({ checking: true }); jobId++; /* drops results of jobs in flight */ clearTimeout(stitchTimer); stitchTimer = setTimeout(runStitch, 400); };
 
   // ---- pipeline ----
   const flatUpdate = () => {
+    if (!flat) return;
     if (flatCv.width !== colorCv.width || flatCv.height !== colorCv.height) { flatCv.width = colorCv.width; flatCv.height = colorCv.height; }
     const g = flatCv.getContext('2d')!;
     g.clearRect(0, 0, flatCv.width, flatCv.height);
@@ -125,7 +159,7 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
     if (bumpDirty) { paint(l, usedLogo, s, ppmFor(l), 'bump', bumpCv); bumpDirty = false; }
     const key = `${l.W}|${l.H}|${s.yoff}`;
     if (key !== geoKey || !pushed) {
-      const r = decalGeometry(scene.meridians(), l.W, l.H, s.yoff);
+      const r = decalGeometry!(scene.meridians(), l.W, l.H, s.yoff);
       geoKey = key; placementMM = r?.placementMM ?? null;
       scene.setDecal(r?.geo ?? null, colorCv, bumpCv);
       if (curView === 'close') scene.setView('close', s.yoff);
@@ -165,7 +199,7 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
           registerCustomFont(null); customInfo = null;
           emitError(`The custom font couldn't be used (${msg(e)}); switched to the default font.`);
           state = clamp({ ...state, fontId: DEFAULTS.fontId });
-          changed(); schedule();
+          changePending = true; schedule();
           return;
         }
         fontLabel = f.label; fontLicence = f.licence; usedCustom = f.custom;
@@ -174,7 +208,7 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
         if (applied && (s.fontId !== applied.fontId || s.weight !== applied.weight || s.italic !== applied.italic)) {
           // keep the previous font
           state = clamp({ ...state, fontId: applied.fontId, weight: applied.weight, italic: applied.italic });
-          changed(); schedule();
+          changePending = true; schedule();
         }
         return;
       }
@@ -184,14 +218,16 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
     usedState = s;
     if (jobs.colors) {
       paint(l, lg, s, ppmFor(l), 'color', colorCv);
+      inkCache = null;
       flatUpdate();
     }
-    flat.style.background = s.capColor; // thread colours need the cap behind them to be visible
+    if (flat) flat.style.background = s.capColor; // thread colours need the cap behind them to be visible
     if (scene) {
       if (jobs.capColor || needPush) scene.setCapColor(s.capColor);
       if (jobs.geometry || needPush || jobs.colors) pushDecal(s, l);
     }
     applied = s;
+    if (changePending) { changePending = false; changed(); }
     if (jobs.stitch) scheduleStitch();
   }
 
@@ -211,22 +247,57 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
     if (!scheduled) { scheduled = true; requestAnimationFrame(run); }
   }
 
-  const sceneP = initScene(view, emitError).then((sc) => { scene = sc; schedule(); return sc; });
-  sceneP.catch((e) => emitError(msg(e)));
+  // three.js stays out of the entry chunk; a failed chunk import must read as a plain message
+  const libs = Promise.all([import('./scene'), import('./wrap')]).catch(() => { throw new Error(PREVIEW_FAILED); });
+  const sceneP = libs.then(([m, w]) => {
+    decalGeometry = w.decalGeometry; // wrap.ts also imports three
+    return m.initScene(view, emitError, (lost) => setStatus({ scene: lost ? 'lost' : 'ready' }));
+  }).then((sc) => {
+    scene = sc;
+    if (curView !== 'left') sc.setView(curView, state.yoff);
+    if (status.scene !== 'lost') setStatus({ scene: 'ready' }); // the context may be lost while the model loads
+    schedule();
+    return sc;
+  });
+  sceneP.catch((e) => { setStatus({ scene: 'failed' }); emitError(msg(e)); });
 
   const need = () => {
     if (!L || !usedState) throw new Error('The design is not ready yet.');
     return { L, s: usedState, lg: usedLogo };
   };
 
+  const drawFlat = (c: HTMLCanvasElement, o: FlatOpts) => {
+    const k = o.pxPerMM;
+    c.width = Math.max(1, Math.round(BOX_W * k)); c.height = Math.max(1, Math.round(BOX_H * k));
+    const g = c.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = (usedState ?? state).capColor;
+    g.fillRect(0, 0, c.width, c.height);
+    if (!L) return;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(colorCv, (BOX_W / 2 - L.W / 2) * k, (BOX_H / 2 - L.H / 2) * k, L.W * k, L.H * k);
+    const cx = (BOX_W / 2) * k, cy = (BOX_H / 2) * k;
+    if (o.limitBox) {
+      g.save();
+      g.setLineDash([6, 4]); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.8)';
+      g.strokeRect(1, 1, c.width - 2, c.height - 2);
+      g.restore();
+    }
+    for (const p of o.rings ?? []) {
+      g.beginPath(); g.arc(cx + p.x * k, cy + p.y * k, 3 * k, 0, Math.PI * 2);
+      g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke();
+      g.lineWidth = 2; g.strokeStyle = '#e5484d'; g.stroke();
+    }
+  };
+
   const engine: EngineX = {
     set(patch) {
       const next = clamp({ ...state, ...patch });
       if ((Object.keys(next) as (keyof DesignState)[]).every((k) => next[k] === state[k])) return;
-      state = next; changed(); schedule();
+      state = next; changePending = true; schedule();
     },
     get: () => ({ ...state }),
-    setLogo(a) { logo = a; logoDirty = true; changed(); schedule(); },
+    setLogo(a) { logo = a; logoDirty = true; changePending = true; schedule(); },
     async setCustomFont(f) {
       if (!f) {
         registerCustomFont(null); customInfo = null;
@@ -235,9 +306,21 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
         const { parsed } = await loadCustomFontFile(f.bytes); // re-validates; throws a readable message
         registerCustomFont(parsed); customInfo = f; warnedMissing = false;
       }
-      fontDirty = true; changed(); schedule();
+      fontDirty = true; changePending = true; schedule();
     },
     setView(v) { curView = v; scene?.setView(v, state.yoff); },
+    getView: () => curView,
+    onStatus(cb) { statusCbs.push(cb); cb({ ...status }); },
+    drawFlat,
+    inkSize() { return L ? (inkCache ??= paintInk(colorCv, ppmFor(L))) : { w: 0, h: 0 }; },
+    compare: {
+      start: async () => nope('E2')(),
+      stop: nope('E2'),
+      b: null,
+      setMode: nope('E2'),
+      setSplit: nope('E2'),
+      setGhost: nope('E2'),
+    },
     onReport(cb) { reportCbs.push(cb); if (report) cb(report); },
     onError(cb) {
       errorCbs.push(cb);
@@ -255,6 +338,9 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
         return specMd({ state: s, layout: L, report, placementMM, fontLabel, fontLicence, custom: usedCustom, logo: lg });
       },
       async mockup() { return (await sceneP).screenshot(); },
+      thumbnail: async () => nope('E1b')(),
+      bundle: async () => nope('E1b')(),
+      specText: nope('E1b'),
     },
   };
   schedule();

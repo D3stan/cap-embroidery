@@ -21,13 +21,18 @@ export interface SceneApi {
   screenshot(): Promise<Blob>;
 }
 
+export const MOCKUP_BG = '#E4E2DC';
 const CREDIT = 'Cap model: Baseball Cap by Scott VanArsdale, CC BY 4.0';
 const VIEWS: Record<ViewName, [number, number, number]> = {
   front: [0, 0.15, 1], left: [-0.75, 0.55, 0.85], right: [0.75, 0.55, 0.85], close: [0, 0.08, 1],
 };
 
 /** Rejects with a readable message when WebGL or the model is unavailable. `onMessage` reports context loss/restore. */
-export async function initScene(el: HTMLElement, onMessage: (msg: string) => void = () => {}): Promise<SceneApi> {
+export async function initScene(
+  el: HTMLElement,
+  onMessage: (msg: string) => void = () => {},
+  onContext: (lost: boolean) => void = () => {},
+): Promise<SceneApi> {
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({ antialias: true, alpha: true }); // transparent: the stage colour comes from CSS
@@ -49,6 +54,7 @@ export async function initScene(el: HTMLElement, onMessage: (msg: string) => voi
   const camera = new PerspectiveCamera(32, 1, 1, 5000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
+  controls.enablePan = false;
   controls.minDistance = 90;
   controls.maxDistance = 900;
 
@@ -97,9 +103,11 @@ export async function initScene(el: HTMLElement, onMessage: (msg: string) => voi
   renderer.domElement.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     onMessage('3D preview lost its graphics context; trying to recover');
+    onContext(true);
   });
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     onMessage('3D preview recovered');
+    onContext(false);
     markTexturesDirty();
   });
 
@@ -169,7 +177,7 @@ export async function initScene(el: HTMLElement, onMessage: (msg: string) => voi
       const out = document.createElement('canvas');
       out.width = cv.width; out.height = cv.height;
       const g = out.getContext('2d')!;
-      g.fillStyle = getComputedStyle(el).backgroundColor || '#fff';
+      g.fillStyle = MOCKUP_BG; // the stage background is a CSS gradient on a parent, so the canvas would be transparent
       g.fillRect(0, 0, out.width, out.height);
       g.drawImage(cv, 0, 0);
       const fs = Math.max(12, out.width / 90);

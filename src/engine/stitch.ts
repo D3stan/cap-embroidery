@@ -119,9 +119,13 @@ function median(v: number[]): number {
   return n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
 }
 
-/** Port of build_logo.check_mask. `m`: 1 = thread, already padded by 2 mm. */
+/**
+ * Port of build_logo.check_mask. `m`: 1 = thread, already padded by 2 mm. `at` points are in mask mm
+ * (pixel / PPM, padding included); the controller maps them to artwork coordinates.
+ */
 export function checkMask(m: Uint8Array, w: number, h: number, name: string): Finding[] {
   const out: Finding[] = [], a = PPM * PPM, N = w * h;
+  const part: Finding['part'] = name === 'logo' ? 'logo' : 'text';
   // 1a. median stroke width along the ridge of the distance transform
   const dt = edtSq(m, w, h, 1);
   for (let i = 0; i < N; i++) dt[i] = Math.sqrt(dt[i]);
@@ -129,49 +133,66 @@ export function checkMask(m: Uint8Array, w: number, h: number, name: string): Fi
   for (let i = 0; i < N; i++) if (m[i] && mx[i] === dt[i] && dt[i] > 1) ridge.push(dt[i]);
   if (ridge.length) {
     const med = (2 * median(ridge)) / PPM;
-    if (med < MIN_STROKE) out.push({ level: 'FAIL', msg: `${name}: main strokes are ${med.toFixed(2)} mm wide (min ${MIN_STROKE})` });
+    if (med < MIN_STROKE)
+      out.push({ level: 'FAIL', code: 'thin-stroke', part, value: med, limit: MIN_STROKE, msg: `${name}: main strokes are ${med.toFixed(2)} mm wide (min ${MIN_STROKE})` });
   }
   // 1b. nothing thinner than HARD_MIN: opening must not break or delete a part
   const n0 = ncomp(m, w, h);
   const n1 = ncomp(opening(m, w, h, (HARD_MIN / 2) * PPM), w, h, Math.trunc(0.05 * a));
-  if (n1 !== n0) out.push({ level: 'FAIL', msg: `${name}: strokes under ${HARD_MIN} mm break or vanish (${n0} parts -> ${n1})` });
+  if (n1 !== n0)
+    out.push({ level: 'FAIL', code: 'breaks', part, limit: HARD_MIN, count: Math.abs(n1 - n0), msg: `${name}: strokes under ${HARD_MIN} mm break or vanish (${n0} parts -> ${n1})` });
   // 1c. hairlines between HARD_MIN and MIN_STROKE
   const op = opening(m, w, h, (MIN_STROKE / 2) * PPM);
   let lost = 0;
   for (let i = 0; i < N; i++) if (m[i] && !op[i]) lost++;
-  if (lost) out.push({ level: 'WARN', msg: `${name}: ${(lost / a).toFixed(2)} mm² of serifs/crossbars/joins are ${HARD_MIN}-${MIN_STROKE} mm, digitizer will widen` });
+  // thin-joins: value is an area in mm², limit a width in mm
+  if (lost)
+    out.push({ level: 'WARN', code: 'thin-joins', part, value: lost / a, limit: MIN_STROKE, msg: `${name}: ${(lost / a).toFixed(2)} mm² of serifs/crossbars/joins are ${HARD_MIN}-${MIN_STROKE} mm, digitizer will widen` });
   // 2. gaps between separate parts
   if (ncomp(closing(m, w, h, (MIN_GAP / 2) * PPM), w, h) < n0)
-    out.push({ level: 'FAIL', msg: `${name}: some parts are closer than ${MIN_GAP} mm and will merge` });
-  // 3. counters
+    out.push({ level: 'FAIL', code: 'merge', part, limit: MIN_GAP, msg: `${name}: some parts are closer than ${MIN_GAP} mm and will merge` });
+  // 3. counters, grouped into one finding
   const cl = closing(m, w, h, (MIN_COUNTER / 2) * PPM);
   const bg = label(m, w, h, 0), border = new Set<number>();
   for (let x = 0; x < w; x++) { border.add(bg.lab[x]); border.add(bg.lab[(h - 1) * w + x]); }
   for (let y = 0; y < h; y++) { border.add(bg.lab[y * w]); border.add(bg.lab[y * w + w - 1]); }
-  const sumX = new Float64Array(bg.n + 1), unfilled = new Uint8Array(bg.n + 1);
+  const sumX = new Float64Array(bg.n + 1), sumY = new Float64Array(bg.n + 1), unfilled = new Uint8Array(bg.n + 1);
   for (let i = 0; i < N; i++) {
     const l = bg.lab[i];
     if (!l) continue;
     sumX[l] += i % w;
+    sumY[l] += Math.floor(i / w);
     if (!cl[i]) unfilled[l] = 1;
   }
+  const at: { x: number; y: number }[] = [];
   for (let i = 1; i <= bg.n; i++) {
     if (border.has(i) || bg.size[i] < 0.05 * a || unfilled[i]) continue;
-    out.push({ level: 'FAIL', msg: `${name}: counter at x=${(sumX[i] / bg.size[i] / PPM - 2).toFixed(1)} mm is narrower than ${MIN_COUNTER.toFixed(1)} mm and will fill in` });
+    at.push({ x: (sumX[i] / bg.size[i] + 0.5) / PPM, y: (sumY[i] / bg.size[i] + 0.5) / PPM });
   }
+  if (at.length)
+    out.push({ level: 'FAIL', code: 'counter', part, limit: MIN_COUNTER, count: at.length, at,
+      msg: `${name}: ${at.length} counter${at.length > 1 ? 's' : ''} narrower than ${MIN_COUNTER.toFixed(1)} mm will fill in (first at x=${(at[0]!.x - 2).toFixed(1)} mm)` });
   // 4. smallest part (dots)
   const fgL = label(m, w, h);
+  let tiny = 0, small = Infinity, best = 0;
   for (let i = 1; i <= fgL.n; i++) {
     const m2 = Math.min(fgL.y1[i] - fgL.y0[i] + 1, fgL.x1[i] - fgL.x0[i] + 1) / PPM;
-    if (m2 < MIN_DOT) out.push({ level: 'FAIL', msg: `${name}: a part is only ${m2.toFixed(2)} mm across (min ${MIN_DOT})` });
+    if (m2 < MIN_DOT) { tiny++; if (m2 < small) { small = m2; best = i; } }
   }
+  if (tiny)
+    out.push({ level: 'FAIL', code: 'tiny-part', part, value: small, limit: MIN_DOT, count: tiny,
+      at: [{ x: (fgL.x0[best]! + fgL.x1[best]! + 1) / 2 / PPM, y: (fgL.y0[best]! + fgL.y1[best]! + 1) / 2 / PPM }],
+      msg: `${name}: a part is only ${small.toFixed(2)} mm across (min ${MIN_DOT})` });
   return out;
 }
 
 export function checkDesign(i: { masks: MaskIn[]; xh: number; inkW: number; inkH: number }): CheckReport {
   const findings: Finding[] = [];
   for (const k of i.masks) findings.push(...checkMask(k.data, k.w, k.h, k.name));
-  if (i.xh < MIN_XH) findings.push({ level: 'FAIL', msg: `x-height ${i.xh.toFixed(2)} mm < ${MIN_XH}` });
-  if (i.inkW > MAX_W || i.inkH > MAX_H) findings.push({ level: 'FAIL', msg: "larger than the seller's 100 x 60 mm front area" });
+  if (i.xh < MIN_XH)
+    findings.push({ level: 'FAIL', code: 'x-height', part: 'design', value: i.xh, limit: MIN_XH, msg: `x-height ${i.xh.toFixed(2)} mm < ${MIN_XH}` });
+  if (i.inkW > MAX_W || i.inkH > MAX_H)
+    findings.push({ level: 'FAIL', code: 'too-big', part: 'design', value: Math.max(i.inkW / MAX_W, i.inkH / MAX_H), limit: 1,
+      msg: "larger than the seller's 100 x 60 mm front area" });
   return { findings, inkW: i.inkW, inkH: i.inkH, pass: !findings.some((f) => f.level === 'FAIL') };
 }

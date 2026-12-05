@@ -14,7 +14,7 @@ async function main() {
   const restore = plan.use === 'current' ? saved : null;
   const initial = restore ? restore.state : plan.use === 'hash' ? clamp(fromHash(location.hash)) : DEFAULTS;
 
-  const engine = await createEngine(document.getElementById('view')!, document.getElementById('flat')!, initial);
+  const engine = await createEngine(document.getElementById('view')!, initial, document.getElementById('flat')!);
   // restored before the first animation frame, so a saved custom font is there for the first layout
   if (restore?.logo) engine.setLogo(restore.logo.asset);
   if (restore?.font) await engine.setCustomFont(restore.font.font).catch((e) => engine.reportError(String(e?.message ?? e)));
