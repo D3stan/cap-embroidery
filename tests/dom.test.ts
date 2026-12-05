@@ -7,11 +7,16 @@ describe('h', () => {
   it('sets class, attributes, dataset and omits false/null', () => {
     const el = h('button', { class: 'a b', 'aria-pressed': false, hidden: true, title: null, dataset: { x: 1 } }, 'Go');
     expect(el.className).toBe('a b');
-    expect(el.hasAttribute('aria-pressed')).toBe(false);
+    expect(el.getAttribute('aria-pressed')).toBe('false');
     expect(el.hasAttribute('title')).toBe(false);
     expect(el.getAttribute('hidden')).toBe('');
     expect(el.dataset.x).toBe('1');
     expect(el.textContent).toBe('Go');
+  });
+  it('keeps false and true for aria-expanded / aria-selected', () => {
+    const el = h('div', { 'aria-expanded': false, 'aria-selected': true });
+    expect(el.getAttribute('aria-expanded')).toBe('false');
+    expect(el.getAttribute('aria-selected')).toBe('true');
   });
   it('wires on* handlers and flattens/skips kids', () => {
     const fn = vi.fn();

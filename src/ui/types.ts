@@ -1,10 +1,11 @@
 import type { AppApi, CustomFont, DesignState, Engine, LogoAsset } from '../engine/types';
 
 // shortcut: placeholders for the E1a contracts (EngineStatus, Assets, SlotApi) that are not in engine/types.ts yet;
-// replace these with imports from '../engine/types' once E1a lands.
+// E1a: replace with export type { EngineStatus, Assets, SlotApi, LogoBlob, FontBlob } from '../engine/types'
 export interface EngineStatus { scene: 'loading' | 'ready' | 'failed' | 'lost'; checking: boolean }
-export interface BlobFile { bytes: ArrayBuffer; name: string; type?: string }
-export interface Assets { logo: { asset: LogoAsset; blob: BlobFile } | null; font: { font: CustomFont; blob: BlobFile } | null }
+export interface LogoBlob { bytes: ArrayBuffer; type: string; name: string }
+export interface FontBlob { bytes: ArrayBuffer; name: string }
+export interface Assets { logo: { asset: LogoAsset; blob: LogoBlob } | null; font: { font: CustomFont; blob: FontBlob } | null }
 export type SlotApi = Pick<Engine, 'set' | 'get' | 'setLogo' | 'setCustomFont' | 'onReport'> & {
   onStatus(cb: (s: EngineStatus) => void): void;
   drawFlat(c: HTMLCanvasElement, o: { pxPerMM: number; limitBox?: boolean; rings?: { x: number; y: number }[] }): void;
