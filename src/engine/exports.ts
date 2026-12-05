@@ -143,7 +143,7 @@ export function specMd({ state: s, layout: L, report, placementMM, fontLabel, fo
 }
 
 /** Small PNG of the artwork box (100 mm wide = `px`), for saved-design cards. */
-export function thumbnailBlob(drawFlat: (c: HTMLCanvasElement, o: FlatOpts) => void, px: number): Promise<Blob> {
+export async function thumbnailBlob(drawFlat: (c: HTMLCanvasElement, o: FlatOpts) => void, px: number): Promise<Blob> {
   const c = document.createElement('canvas');
   drawFlat(c, { pxPerMM: px / 100 });
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Thumbnail failed'))), 'image/png'));
@@ -152,13 +152,13 @@ export function thumbnailBlob(drawFlat: (c: HTMLCanvasElement, o: FlatOpts) => v
 /** The five files of 03-ux 7.7, named `<name>-...`; the SVG is the main file. */
 export async function bundleFiles(name: string, ex: Pick<ExportsApi, 'svg' | 'png' | 'pngOnBlack' | 'specMd' | 'mockup'>): Promise<BundleFile[]> {
   const base = name.replace(/[^\w .-]+/g, '_').trim() || 'design';
-  const [png, black, mockup] = await Promise.all([ex.png(), ex.pngOnBlack(), ex.mockup()]);
+  const [png, black, mockup] = await Promise.all([ex.png(), ex.pngOnBlack(), ex.mockup().catch(() => null)]); // the preview may be unavailable: ship the rest
   return [
     { name: `${base}-artwork.svg`, blob: ex.svg(), main: true },
     { name: `${base}-artwork.png`, blob: png },
     { name: `${base}-artwork-on-black.png`, blob: black },
     { name: `${base}-spec.md`, blob: new Blob([ex.specMd()], { type: 'text/markdown' }) },
-    { name: `${base}-mockup.png`, blob: mockup },
+    ...(mockup ? [{ name: `${base}-mockup.png`, blob: mockup }] : []),
   ];
 }
 

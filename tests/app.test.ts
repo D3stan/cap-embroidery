@@ -11,15 +11,16 @@ function fake() {
   let state: DesignState = { ...DEFAULTS, text: 'HI' };
   let logo: LogoAsset | null = null, font: CustomFont | null = null;
   let onReport: (r: CheckReport) => void = () => {};
+  let onStatus: (s: { checking: boolean }) => void = () => {};
   const e = {
     get: () => ({ ...state }), set: (p: Partial<DesignState>) => { state = clamp({ ...state, ...p }); },
     setLogo: vi.fn((a: LogoAsset | null) => { logo = a; }),
     setCustomFont: vi.fn(async (f: CustomFont | null) => { font = f; }),
-    onChange: () => {}, onReport: (cb: (r: CheckReport) => void) => { onReport = cb; }, reportError: vi.fn(),
+    onChange: () => {}, onReport: (cb: (r: CheckReport) => void) => { onReport = cb; }, reportError: vi.fn(), onStatus: (cb: (s: { checking: boolean }) => void) => { onStatus = cb; },
     getAssets: () => ({ logo, font }),
     exports: { thumbnail: vi.fn(async () => new Blob(['thumb'], { type: 'image/png' })) },
   };
-  return { e: e as unknown as EngineX, raw: e, report: (pass: boolean) => onReport({ findings: [], inkW: 1, inkH: 1, pass }) };
+  return { e: e as unknown as EngineX, raw: e, checking: (c: boolean) => onStatus({ checking: c }), report: (pass: boolean) => onReport({ findings: [], inkW: 1, inkH: 1, pass }) };
 }
 const bytes = new Uint8Array([1, 2, 3]).buffer;
 const assets = {
@@ -47,6 +48,12 @@ describe('app saved designs', () => {
     expect(copy).not.toBe(id);
     expect(changed).toHaveBeenCalledTimes(4);
     expect(app.storageStatus()).toBe('ok');
+  });
+  it('no pass is stored while a check is running', async () => {
+    const f = fake(), app = createApp(f.e);
+    f.report(true); f.checking(true);
+    await app.saveDesign('X');
+    expect((await app.listDesigns())[0]!.pass).toBeUndefined();
   });
   it('save still works when the thumbnail is not ready', async () => {
     const f = fake();

@@ -55,7 +55,9 @@ export function createApp(engine: EngineX, init: { logo?: LogoBlob; font?: FontB
   engine.onChange(save);
 
   let report: CheckReport | null = null;
+  let checking = false;
   engine.onReport((r) => { report = r; });
+  engine.onStatus((s) => { checking = s.checking; });
 
   const parseLogo: AppApi['parseLogo'] = async (file) => ({
     asset: await loadLogoFile(file),
@@ -95,15 +97,17 @@ export function createApp(engine: EngineX, init: { logo?: LogoBlob; font?: FontB
     customFontName: () => fontBlob?.name ?? null,
     listDesigns: (): Promise<DesignSummary[]> => store.listDesigns(),
     async saveDesign(name, opts) {
-      const id = await store.saveDesign(name, engine.get(), logoBlob, fontBlob, { id: opts?.id, thumb: await thumb(), pass: report?.pass });
+      const id = await store.saveDesign(name, engine.get(), logoBlob, fontBlob, { id: opts?.id, thumb: await thumb(), pass: checking ? undefined : report?.pass });
       designsChanged();
       return id;
     },
     async renameDesign(id, name) { await store.renameDesign(id, name); designsChanged(); },
     async duplicateDesign(id) { const n = await store.duplicateDesign(id); designsChanged(); return n; },
     async readDesign(id) {
-      const r = await read(id);
-      return { state: r.state, assets: { logo: r.logo ?? null, font: r.font ?? null }, warnings: r.warnings };
+      const r = await store.loadDesign(id);
+      if (!r) throw new Error("That design couldn't be found.");
+      const lg = r.logo as RestoredLogo | undefined, ft = r.font as RestoredFont | undefined;
+      return { state: r.state, assets: { logo: lg ?? null, font: ft ?? null }, warnings: r.warnings };
     },
     storageStatus: () => store.storageStatus(),
     parseLogo,
@@ -113,9 +117,9 @@ export function createApp(engine: EngineX, init: { logo?: LogoBlob; font?: FontB
       return { logo: a.logo && logoBlob ? { asset: a.logo, blob: logoBlob } : null, font: a.font && fontBlob ? { font: a.font, blob: fontBlob } : null };
     },
     async restoreAssets(a) {
-      logoBlob = a.logo?.blob; fontBlob = a.font?.blob;
       engine.setLogo(a.logo?.asset ?? null);
       await engine.setCustomFont(a.font?.font ?? null);
+      logoBlob = a.logo?.blob; fontBlob = a.font?.blob;
       save();
     },
     async exportDesignFile() {

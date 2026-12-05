@@ -92,6 +92,12 @@ describe('thumbnail, bundle, specText', () => {
     expect(files.map((f) => f.name)).toEqual(['My_cap-artwork.svg', 'My_cap-artwork.png', 'My_cap-artwork-on-black.png', 'My_cap-spec.md', 'My_cap-mockup.png']);
     expect(files.filter((f) => f.main).map((f) => f.name)).toEqual(['My_cap-artwork.svg']);
   });
+  it('bundle leaves the mockup out when the preview is unavailable', async () => {
+    const { bundleFiles } = await import('../src/engine/exports');
+    const b = (t: string) => new Blob([t]);
+    const files = await bundleFiles('d', { svg: () => b('s'), png: async () => b('p'), pngOnBlack: async () => b('k'), specMd: () => '# x', mockup: async () => { throw new Error('no 3D'); } });
+    expect(files.map((f) => f.name)).toEqual(['d-artwork.svg', 'd-artwork.png', 'd-artwork-on-black.png', 'd-spec.md']);
+  });
   it('specPlain drops heading marks only', async () => {
     const { specPlain } = await import('../src/engine/exports');
     expect(specPlain('# A\n- b # c\n## D')).toBe('A\n- b # c\nD');

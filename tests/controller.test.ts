@@ -58,7 +58,7 @@ const font = (() => {
   const b = readFileSync(`public/fonts/${fontPath('charis', 700, false)}`);
   return opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
 })();
-const fakeCanvas = () => ({ width: 4, height: 4, getContext: () => ({ getImageData: () => ({ data: new Uint8ClampedArray(64) }) }) });
+const fakeCanvas = () => ({ width: 4, height: 4, toBlob: (cb: (b: Blob) => void) => cb(new Blob(['p'])), getContext: () => ({ getImageData: () => ({ data: new Uint8ClampedArray(64) }) }) });
 const ctxStub = () => new Proxy({}, { get: (_t, k) => (k === 'canvas' ? undefined : () => {}), set: () => true });
 
 const workers: { onmessage: ((e: unknown) => void) | null; jobs: { id: number }[] }[] = [];
@@ -105,6 +105,24 @@ describe('engine contract', () => {
     expect(engine.getView()).toBe('left');
     expect(engine.inkSize()).toEqual({ w: 10, h: 5 });
     expect(() => engine.compare.setSplit(0.5)).toThrow('not implemented (E2)');
+  });
+
+  it('exports wiring: specText has no markdown headings; bundle and thumbnail run through the engine', async () => {
+    const { engine, seen } = await load('ok');
+    await vi.waitFor(() => expect(last(seen).scene).toBe('ready'), W);
+    await vi.waitFor(() => expect(() => engine.exports.specMd()).not.toThrow(), W);
+    const t = engine.exports.specText();
+    expect(t).toContain('Cap embroidery spec');
+    expect(t.split('\n').some((l) => l.startsWith('#'))).toBe(false);
+    const orig = document.createElement.bind(document);
+    const png = new Blob(['p']);
+    const spy = vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => tag === 'canvas'
+        ? { width: 4, height: 4, getContext: ctxStub, toBlob: (cb: (b: Blob) => void) => cb(png) } : orig(tag)) as typeof document.createElement);
+    try {
+      expect(await engine.exports.thumbnail(128)).toBe(png);
+      const files = await engine.exports.bundle('cap');
+      expect(files.map((f) => f.name)).toEqual(['cap-artwork.svg', 'cap-artwork.png', 'cap-artwork-on-black.png', 'cap-spec.md', 'cap-mockup.png']);
+    } finally { spy.mockRestore(); }
   });
 
   it('failed init and a failed lazy import both end in failed with a readable message', async () => {

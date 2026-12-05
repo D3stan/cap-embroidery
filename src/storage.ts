@@ -44,7 +44,7 @@ function readable(e: unknown): StorageError {
   if (e instanceof StorageError) return e;
   const n = (e as { name?: string } | null)?.name;
   if (n === 'QuotaExceededError') { status = 'quota'; return new StorageError(QUOTA); }
-  if (typeof indexedDB === 'undefined' || n === 'SecurityError') {
+  if (typeof indexedDB === 'undefined' || n === 'SecurityError' || (e as Error)?.message === 'no indexedDB') {
     status = 'blocked';
     return new StorageError("Saving isn't available here (browser storage is blocked or private); the app works, but designs won't be kept.");
   }
@@ -58,7 +58,7 @@ function open(): Promise<IDBDatabase> {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
     r.onblocked = () => rej(new StorageError('Close other tabs of this app, then try again.'));
-    r.onerror = () => rej(r.error);
+    r.onerror = () => rej(Object.assign(new Error('blocked'), { name: 'SecurityError' }));
     r.onsuccess = () => {
       const db = r.result;
       db.onversionchange = () => { db.close(); dbp = null; }; // never block another tab's upgrade
@@ -93,7 +93,7 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => Promis
     done.catch(() => {});
     const out = await fn(t.objectStore(STORE));
     await done;
-    status = 'ok';
+    if (mode === 'readwrite') status = 'ok';
     return out;
   } catch (e) {
     try { t?.abort(); } catch { /* already finished */ }
@@ -122,7 +122,7 @@ async function readRecord(id: string): Promise<DesignRecord | null> {
 }
 
 let persisted = false;
-/** `meta.id` overwrites that design; without it the same name overwrites (the legacy UI confirms first). Returns the id. */
+/** `meta.id` overwrites that design; without it a new design is created (names may repeat). Returns the id. */
 export async function saveDesign(name: string, state: DesignState, logo?: LogoBlob, font?: FontBlob,
   meta: { id?: string; thumb?: Blob; pass?: boolean } = {}): Promise<string> {
   name = name.trim().slice(0, MAX_NAME);
@@ -130,7 +130,7 @@ export async function saveDesign(name: string, state: DesignState, logo?: LogoBl
   if (logo && logo.bytes.byteLength > MAX_LOGO) throw new StorageError('Logo is too large to save (5 MB max).');
   if (font && font.bytes.byteLength > MAX_FONT) throw new StorageError('Font is too large to save (10 MB max).');
   if (meta.id && !isUser(meta.id)) throw new StorageError("The autosave can't be overwritten here.");
-  const id = meta.id ?? (await listDesigns()).find((d) => d.name === name)?.id ?? newId();
+  const id = meta.id ?? newId();
   const rec: DesignRecord = { v: 1, id, name, savedAt: Date.now(), state: clamp(state), ...(logo && { logo }), ...(font && { font }),
     ...(meta.thumb && { thumb: meta.thumb }), ...(meta.pass !== undefined && { pass: meta.pass }) };
   await tx('readwrite', async (s) => req(s.put(rec)));

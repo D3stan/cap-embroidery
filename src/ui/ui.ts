@@ -179,9 +179,9 @@ export function mountUI(root: HTMLElement, engine: Engine, app: AppApi): void {
   const save = async () => {
     const name = designName.value.trim();
     if (!name) return showError('Enter a name for the design.');
-    const exists = (await app.listDesigns().catch(() => [])).some((d) => d.name === name);
-    if (exists && !confirm(`Overwrite "${name}"?`)) return;
-    await run(async () => { await app.saveDesign(name); status.textContent = `Saved "${name}".`; });
+    const hit = (await app.listDesigns().catch(() => [])).find((d) => d.name === name);
+    if (hit && !confirm(`Overwrite "${name}"?`)) return;
+    await run(async () => { await app.saveDesign(name, hit && { id: hit.id }); status.textContent = `Saved "${name}".`; });
   };
   const designsBox = fieldset('My designs',
     labelled('Save as', designName),

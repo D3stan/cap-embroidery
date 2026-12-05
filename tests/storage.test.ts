@@ -32,9 +32,14 @@ describe('saves', () => {
     expect(d.font).toEqual({ kind: 'font', len: 3, n: 'F' });
     expect(d.warnings).toEqual([]);
   });
-  it('same name overwrites; delete removes; list is newest first', async () => {
+  it('same name without id creates a second design', async () => {
     const a = await saveDesign('A', st);
-    expect(await saveDesign('A', clamp({ text: 'NEW' }))).toBe(a);
+    expect(await saveDesign('A', st)).not.toBe(a);
+    expect(await listDesigns()).toHaveLength(2);
+  });
+  it('same id overwrites; delete removes; list is newest first', async () => {
+    const a = await saveDesign('A', st);
+    expect(await saveDesign('A', clamp({ text: 'NEW' }), undefined, undefined, { id: a })).toBe(a);
     await new Promise((r) => setTimeout(r, 5));
     const b = await saveDesign('B', st);
     expect((await listDesigns()).map((d) => d.name)).toEqual(['B', 'A']);
@@ -190,5 +195,18 @@ describe('saved-design API (E1b)', () => {
     expect(storageStatus()).toBe('quota');
     await saveDesign('C', st);
     expect(storageStatus()).toBe('ok');
+  });
+});
+
+describe('blocked storage', () => {
+  it('no indexedDB: save rejects readably and status is blocked', async () => {
+    await closeStorage();
+    const idb = globalThis.indexedDB;
+    // @ts-expect-error simulate a browser without IndexedDB
+    globalThis.indexedDB = undefined;
+    try {
+      await expect(saveDesign('A', st)).rejects.toThrow("isn't available");
+      expect(storageStatus()).toBe('blocked');
+    } finally { globalThis.indexedDB = idb; }
   });
 });
