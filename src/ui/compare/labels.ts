@@ -1,0 +1,21 @@
+import { h } from '../dom';
+
+type Side = 'a' | 'b';
+
+/** A / B labels on the stage; a tap makes that side the edited one. In ghost mode one label names the overlay. */
+export function createLabels(o: { a: string; b: string; onPick(s: Side): void }) {
+  const btn = (s: Side) => h('button', { type: 'button', class: `cmplab cmplab--${s}`, 'aria-pressed': false, onclick: () => o.onPick(s) },
+    h('b', null, s.toUpperCase()), h('span', { class: 'cmplab__name' }, s === 'a' ? o.a : o.b), h('i', { class: 'cmplab__edit' }, 'Editing'));
+  const a = btn('a'), b = btn('b');
+  const ghost = h('p', { class: 'cmplab cmplab--ghost' }, "B's design on A's cap");
+  const el = h('div', { class: 'cmplabs' }, a, b, ghost);
+  return {
+    el,
+    set(mode: 'wipe' | 'side' | 'ghost', editing: Side): void {
+      el.dataset.mode = mode;
+      a.setAttribute('aria-pressed', String(editing === 'a'));
+      b.setAttribute('aria-pressed', String(editing === 'b'));
+    },
+    destroy: () => el.remove(),
+  };
+}
