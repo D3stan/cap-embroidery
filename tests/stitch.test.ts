@@ -146,24 +146,20 @@ describe('default design', () => {
   const L = layout(DEFAULTS, font, star);
   const text = raster(L.text, 0.2, 'text');
 
-  // text + the star logo, as the browser measures "Stitched area" (90.5 x 11.6 mm in Chrome)
+  // text + the star logo, as the browser measures "Stitched area" 
   const lo = Math.min(text.x0, L.logo!.cx - L.logo!.size / 2), hi = Math.max(text.x1, L.logo!.cx + L.logo!.size / 2);
   const totalW = hi - lo + 0.2;
   const r = checkDesign({ masks: [text], xh: L.xh, inkW: totalW, inkH: text.inkH });
 
-  it('capH is 7.8 and the design is about 90 mm wide', () => {
-    expect(DEFAULTS.capH).toBe(7.8);
-    expect(totalW).toBeGreaterThan(88);
-    expect(totalW).toBeLessThan(93);
+  it('capH is 8.2 and the design is about 95 mm wide', () => {
+    expect(DEFAULTS.capH).toBe(8.2);
+    expect(totalW).toBeGreaterThan(92);
+    expect(totalW).toBeLessThanOrEqual(97);
     expect(L.xh).toBeGreaterThanOrEqual(4);
   });
   it('fits the 100 mm front area', () => expect(r.findings.some((f) => f.code === 'too-big')).toBe(false));
-  // KNOWN: at 7.8 mm the three 'e' counters of bold italic Charis come out under 1 mm (checked in Chrome too), so the default
-  // fails the check; 8.2 mm passes but is ~95 mm wide. Remove `.fails` once the default design is settled.
-  it.fails('passes the stitch check', () => {
+  it('passes the stitch check', () => {
     expect(r.findings.filter((f) => f.level === 'FAIL')).toEqual([]);
-  });
-  it('the only FAIL is the grouped counter finding', () => {
-    expect(r.findings.filter((f) => f.level === 'FAIL').map((f) => f.code)).toEqual(['counter']);
+    expect(r.pass).toBe(true);
   });
 });
