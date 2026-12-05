@@ -41,7 +41,7 @@ export function createFontPicker(o: { onPick(id: FontChoice): void; onFile(f: Fi
     radios.push(b); ids.push(id);
     return b;
   };
-  function paint(): void {
+  function paint(): number {
     radios = []; ids = [];
     const kids: HTMLElement[] = [];
     if (v.custom) {
@@ -60,6 +60,7 @@ export function createFontPicker(o: { onPick(id: FontChoice): void; onFile(f: Fi
     row.replaceChildren(...kids);
     const sel = Math.max(0, ids.indexOf(v.fontId));
     radios.forEach((r, i) => (r.tabIndex = i === sel ? 0 : -1));
+    return sel;
   }
   row.addEventListener('keydown', radioKeys(() => radios, (i) => o.onPick(ids[i]!)));
   const start = (): void => { io?.disconnect(); for (const id of IDS) loadFace(`ce-${id}`, faceUrl(id)); };
@@ -70,9 +71,11 @@ export function createFontPicker(o: { onPick(id: FontChoice): void; onFile(f: Fi
     set(next) {
       v = next;
       if (v.custom) loadFace('ce-custom', v.custom.bytes);
-      const at = row.contains(document.activeElement) ? ids[radios.indexOf(document.activeElement as HTMLElement)] : undefined;
-      paint();
-      if (at !== undefined) radios[ids.indexOf(at)]?.focus();
+      const had = row.contains(document.activeElement);
+      const at = had ? ids[radios.indexOf(document.activeElement as HTMLElement)] : undefined;
+      const sel = paint();
+      // the focused button may be gone (Replace / Remove menu, Upload card): keep focus inside the row
+      if (had) (at !== undefined && ids.includes(at) ? radios[ids.indexOf(at)] : radios[sel])?.focus();
     },
     destroy() { io?.disconnect(); el.remove(); },
   };

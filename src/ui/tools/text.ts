@@ -8,6 +8,7 @@ import { createFontPicker } from '../components/fontPicker';
 import { toast } from '../components/toast';
 import { createWeightPicker, WEIGHT_NAMES } from '../components/weightPicker';
 import { h } from '../dom';
+import { history } from '../history';
 import type { Ctx, DesignTarget } from '../types';
 import './text.css';
 
@@ -35,13 +36,13 @@ export function mount(ctx: Ctx): void {
   });
   const count = h('span', { class: 'tt__count', 'aria-hidden': 'true', hidden: true });
   const hint = h('p', { class: 'tt__hint', id: 'tt-hint' }, 'Short text stitches best. Two or three words is ideal.');
-  const chips = createChips({ label: 'Suggestions', items: PRESETS.map((p) => ({ value: p, label: p })), onPick: (v) => { d().set({ text: v }); refresh(); announce(`Text set to ${v}`); } });
+  const chips = createChips({ label: 'Suggestions', items: PRESETS.map((p) => ({ value: p, label: p })), onPick: (v) => { history.breakBurst(); d().set({ text: v }); history.breakBurst(); refresh(); announce(`Text set to ${v}`); } });
   const fonts = createFontPicker({
     onPick: (id) => pickFont(id),
     onFile: (f) => void upload(f),
     onRemove: () => void removeFont(),
   });
-  const weights = createWeightPicker({ onWeight: (weight) => { d().set({ weight }); refresh(); }, onItalic: (italic) => { d().set({ italic }); refresh(); } });
+  const weights = createWeightPicker({ onWeight: (weight) => { history.breakBurst(); d().set({ weight }); history.breakBurst(); refresh(); }, onItalic: (italic) => { history.breakBurst(); d().set({ italic }); history.breakBurst(); refresh(); } });
   const licence = h('p', { class: 'tt__hint' }, 'Only upload fonts whose licence allows embroidery and use on a product. The file stays on this device.');
 
   field.addEventListener('input', () => { d().set({ text: field.value }); refresh(); });
@@ -58,9 +59,11 @@ export function mount(ctx: Ctx): void {
 
   function pickFont(id: FontChoice): void {
     const s = d().get();
-    if (id === 'custom') { d().set({ fontId: id }); refresh(); return; }
+    history.breakBurst();
+    if (id === 'custom') { d().set({ fontId: id }); history.breakBurst(); refresh(); return; }
     const snap = snapFace(id, s.weight, s.italic);
     d().set({ fontId: id, weight: snap.weight, italic: snap.italic });
+    history.breakBurst();
     if (snap.note) toast.show({ msg: snap.note });
     refresh();
     announce(`Font ${FONTS[id].label}`);
@@ -68,8 +71,10 @@ export function mount(ctx: Ctx): void {
   async function upload(file: File): Promise<void> {
     try {
       const f = await ctx.app.parseFont(file);
+      history.breakBurst();
       await d().setAssets({ font: f });
       d().set({ fontId: 'custom' });
+      history.breakBurst();
       refresh();
       announce(`Font ${f.font.name} added`);
     } catch (e) {
@@ -78,10 +83,21 @@ export function mount(ctx: Ctx): void {
   }
   async function removeFont(): Promise<void> {
     const target = d();
-    await target.setAssets({ font: null });
-    target.set({ fontId: DEFAULTS.fontId });
-    refresh();
-    toast.show({ msg: 'Font removed', action: { label: 'Undo', run: () => ctx.cmd.emit('undo') } });
+    try {
+      history.breakBurst();
+      await target.setAssets({ font: null });
+      const s = target.get();
+      if (s.fontId === 'custom') { // a built-in font selected next to an uploaded one stays as it is
+        const fallback = DEFAULTS.fontId === 'custom' ? 'charis' : DEFAULTS.fontId;
+        const snap = snapFace(fallback, s.weight, s.italic);
+        target.set({ fontId: fallback, weight: snap.weight, italic: snap.italic });
+      }
+      history.breakBurst();
+      refresh();
+      toast.show({ msg: 'Font removed', action: { label: 'Undo', run: () => ctx.cmd.emit('undo') } });
+    } catch (e) {
+      toast.show({ msg: e instanceof Error && e.message ? e.message : 'Could not remove the font', alert: true });
+    }
   }
 
   function refresh(): void {
@@ -97,9 +113,10 @@ export function mount(ctx: Ctx): void {
 
   // follow the design being edited (A, or B in compare); callbacks cannot be removed, so each target is attached once
   const attached = new WeakSet<DesignTarget>();
+  // refresh() reads the side being edited, so a report from the other side is harmless
   function attach(): void {
     const t = d();
-    if (!attached.has(t)) { attached.add(t); t.onReport(() => d() === t && refresh()); }
+    if (!attached.has(t)) { attached.add(t); t.onReport(refresh); }
     refresh();
   }
   attach();

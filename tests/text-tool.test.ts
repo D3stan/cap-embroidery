@@ -4,6 +4,7 @@ import { previewText, createFontPicker } from '../src/ui/components/fontPicker';
 import { createWeightPicker } from '../src/ui/components/weightPicker';
 import { createStore } from '../src/ui/store';
 import { stubApp, stubEngine } from './helpers';
+import { mount as mountHistory, history } from '../src/ui/history';
 import { mount, snapFace } from '../src/ui/tools/text';
 import type { Assets, Ctx, DesignTarget } from '../src/ui/types';
 import type { DesignState } from '../src/engine/types';
@@ -14,19 +15,22 @@ function setup(init: Partial<DesignState> = {}) {
   const st = { text: 'Weekend Club', fontId: 'montserrat', weight: 700, italic: false, ...init } as DesignState;
   let assets: Assets = { logo: null, font: null };
   const reports: (() => void)[] = [];
+  // get() returns a copy, like the engine: history keeps snapshots
   const target: DesignTarget = {
-    set: (p) => { Object.assign(st, p); reports.forEach((r) => r()); }, get: () => st, onReport: (cb) => void reports.push(cb as () => void),
+    set: (p) => { Object.assign(st, p); reports.forEach((r) => r()); }, get: () => ({ ...st }), onReport: (cb) => void reports.push(cb as () => void),
     drawFlat() {}, inkSize: () => ({ w: 0, h: 0 }),
     assets: () => assets, setAssets: async (a) => { assets = { ...assets, ...a }; },
   };
   const store = createStore();
   const panel = document.createElement('div');
   document.body.append(panel);
-  const emit = vi.fn();
+  const handlers = new Map<string, (a?: unknown) => void>();
+  const emit = vi.fn((c: string, a?: unknown) => handlers.get(c)?.(a));
+  const cmd = { on: (c: string, fn: (a?: unknown) => void) => void handlers.set(c, fn), emit };
   const parseFont = vi.fn(async (f: File) => ({ font: { name: f.name, bytes: new ArrayBuffer(8), notes: [] }, blob: { bytes: new ArrayBuffer(8), name: f.name } }));
-  const ctx = { store, engine: stubEngine(), app: { ...stubApp(), parseFont }, cmd: { on: vi.fn(), emit }, slots: { panels: { text: panel } }, design: () => target } as unknown as Ctx;
+  const ctx = { store, engine: stubEngine(), app: { ...stubApp(), parseFont }, cmd, slots: { panels: { text: panel } }, design: () => target } as unknown as Ctx;
   mount(ctx);
-  return { st, store, emit, target, panel, parseFont, getAssets: () => assets, q: <T extends Element>(s: string) => panel.querySelector<T>(s)! };
+  return { st, store, emit, target, ctx, panel, parseFont, getAssets: () => assets, q: <T extends Element>(s: string) => panel.querySelector<T>(s)! };
 }
 
 describe('snapFace', () => {
@@ -140,5 +144,47 @@ describe('text tool', () => {
     expect(t.getAssets().font).toBeNull();
     [...document.querySelectorAll<HTMLElement>('.toast button')].find((b) => b.textContent === 'Undo')!.click();
     expect(t.emit).toHaveBeenCalledWith('undo');
+  });
+
+  it('Remove font on a built-in selection keeps it; on custom it falls back with snapped weight', async () => {
+    const t = setup({ fontId: 'pacifico', weight: 400 });
+    await t.target.setAssets({ font: { font: { name: 'Club', bytes: new ArrayBuffer(4), notes: [] }, blob: { bytes: new ArrayBuffer(4), name: 'Club' } } });
+    t.target.set({}); t.q<HTMLElement>('.fp__more').click();
+    document.querySelector<HTMLElement>('.menu [role=menuitem]:last-child')!.click();
+    await vi.waitFor(() => expect(t.getAssets().font).toBeNull());
+    expect(t.st.fontId).toBe('pacifico');
+  });
+  it('after Remove the focus stays inside the font row', async () => {
+    const t = setup({ fontId: 'custom' });
+    await t.target.setAssets({ font: { font: { name: 'Club', bytes: new ArrayBuffer(4), notes: [] }, blob: { bytes: new ArrayBuffer(4), name: 'Club' } } });
+    t.target.set({});
+    t.q<HTMLElement>('.fp__more').focus();
+    t.q<HTMLElement>('.fp__more').click();
+    document.querySelector<HTMLElement>('.menu [role=menuitem]:last-child')!.click();
+    await vi.waitFor(() => expect(t.st.fontId).toBe('charis'));
+    expect(t.q('.fp__row').contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe('with the real history', () => {
+  it('Remove font is exactly one undo step', async () => {
+    history.forSide('a').clear();
+    const t = setup({ fontId: 'custom', weight: 700, italic: true });
+    const ctx = t.ctx;
+    mountHistory(ctx);
+    await ctx.design().setAssets({ font: { font: { name: 'Club', bytes: new ArrayBuffer(4), notes: [] }, blob: { bytes: new ArrayBuffer(4), name: 'Club' } } });
+    await new Promise((r) => setTimeout(r, 0));
+    history.forSide('a').clear(); // the upload is not part of this test
+    t.target.set({}); // refresh the picker
+    t.q<HTMLElement>('.fp__more').click();
+    document.querySelector<HTMLElement>('.menu [role=menuitem]:last-child')!.click();
+    await vi.waitFor(() => expect(t.st.fontId).toBe('charis'));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(history.forSide('a').canUndo()).toBe(true);
+    ctx.cmd.emit('undo');
+    await vi.waitFor(() => expect(t.st.fontId).toBe('custom'));
+    expect(t.getAssets().font).not.toBeNull();
+    expect(t.st).toMatchObject({ weight: 700, italic: true });
+    expect(history.forSide('a').canUndo()).toBe(false); // one step, nothing left
   });
 });
