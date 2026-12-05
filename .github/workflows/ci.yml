@@ -17,18 +17,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      # Guarded until package-lock.json exists (added by the port PR, which removes the guards).
       - name: Install
-        if: hashFiles('package-lock.json') != ''
         run: npm ci
       - name: Typecheck
-        if: hashFiles('package-lock.json') != ''
         run: npm run typecheck
       - name: Test
-        if: hashFiles('package-lock.json') != ''
         run: npm run test
       - name: Build
-        if: hashFiles('package-lock.json') != ''
         run: npm run build
       - name: Guard - forbidden words in content
         shell: bash
