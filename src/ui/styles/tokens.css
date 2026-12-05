@@ -1,0 +1,109 @@
+:root {
+  color-scheme: light dark;
+  /* colour: light */
+  --bg: #F5F4F1;            /* app background, bars */
+  --surface: #FFFFFF;       /* panel, cards, sheets */
+  --surface-2: #EEECE8;     /* tracks, segmented wells, inputs at rest */
+  --stage: #E4E2DC;         /* stage edge; the mockup PNG always uses this light value (constant in scene.ts) */
+  --stage-hi: #F4F3EF;      /* stage spotlight centre */
+  --line: #E2DFD9;          /* hairlines (decorative) */
+  --line-strong: #8A867E;   /* control borders, 3:1 */
+  --text: #1B1B19;
+  --text-2: #5C5A54;
+  --accent: #0D6B63;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #E1F0EE;
+  --accent-text: #0A5650;
+  --success: #1E7A43;
+  --success-soft: #E6F4EA;
+  --warn: #8F5B00;
+  --warn-soft: #FBF0DC;
+  --fail: #B42318;
+  --fail-soft: #FCE9E7;
+  --fail-ink: #FFFFFF;      /* text on --fail (tab badge) */
+  --focus: #0D6B63;
+  --inverse-bg: #2B2B29;
+  --inverse-text: #F5F4F1;
+  --inverse-accent: #7FD6CD;
+  --glass: rgb(255 255 255 / 0.84);
+  --scrim: rgb(20 20 18 / 0.32);
+  --shadow-color: 30 28 24;
+  /* type */
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fs-caption: 0.75rem;    /* 12px, tracking +0.01em, badges, units */
+  --fs-small: 0.8125rem;    /* 13px, labels, meta, help */
+  --fs-body: 0.9375rem;     /* 15px, controls, list rows */
+  --fs-input: 1rem;         /* 16px, every input (no iOS zoom) */
+  --fs-title: 1.0625rem;    /* 17px, top bar, sheet titles */
+  --fs-headline: 1.375rem;  /* 22px, empty states, check status */
+  --lh-tight: 1.2;
+  --lh-body: 1.4;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --tracking-caption: 0.01em;
+  --tracking-headline: -0.01em;
+  /* spacing (4 px grid) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px;
+  /* sizes */
+  --tap: 44px;              /* minimum hit target */
+  --control-h: 44px;
+  --chip-h: 36px;           /* visual; hit area padded to 44 */
+  --topbar-h: 52px;
+  --tabbar-h: 56px;
+  --handle-h: 20px;
+  --rail-w: 72px;
+  --left-w: 360px;          /* desktop rail + tool */
+  --aside-w: 320px;         /* desktop check column */
+  --stage-min: 200px;
+  /* radii */
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-pill: 999px;
+  /* elevation (only floating things) */
+  --shadow-1: 0 1px 2px rgb(var(--shadow-color) / 0.10), 0 1px 1px rgb(var(--shadow-color) / 0.06);
+  --shadow-2: 0 4px 16px rgb(var(--shadow-color) / 0.14), 0 1px 3px rgb(var(--shadow-color) / 0.08);
+  --shadow-3: 0 16px 48px rgb(var(--shadow-color) / 0.22), 0 2px 8px rgb(var(--shadow-color) / 0.10);
+  /* motion */
+  --dur-press: 120ms;
+  --dur-fast: 160ms;
+  --dur-base: 200ms;
+  --dur-sheet: 280ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* z-index (dialogs use the native top layer) */
+  --z-stage: 0; --z-overlay: 10; --z-panel: 20; --z-bars: 30; --z-popover: 40; --z-toast: 50;
+  /* breakpoints (documentation only; media queries can't read vars):
+     compact < 768px · medium 768-1199px · wide >= 1200px · short-landscape (max-height: 500px) and (orientation: landscape) */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111213;
+    --surface: #1A1B1D;
+    --surface-2: #25272A;
+    --stage: #24262A;
+    --stage-hi: #33363B;
+    --line: #2C2E31;
+    --line-strong: #71747C;
+    --text: #EDEBE6;
+    --text-2: #A8A69F;
+    --accent: #5EC4BA;
+    --accent-ink: #05201D;
+    --accent-soft: #15302D;
+    --accent-text: #7FD6CD;
+    --success: #62C98A;
+    --success-soft: #16291E;
+    --warn: #E3AE52;
+    --warn-soft: #2D2414;
+    --fail: #FF8B7E;
+    --fail-soft: #341A17;
+    --fail-ink: #111213;
+    --focus: #7FD6CD;
+    --inverse-bg: #EDEBE6;
+    --inverse-text: #1B1B19;
+    --inverse-accent: #0A5650;
+    --glass: rgb(30 32 35 / 0.82);
+    --scrim: rgb(0 0 0 / 0.5);
+    --shadow-color: 0 0 0;
+  }
+}

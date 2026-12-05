@@ -2,8 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Cap Embroidery Preview</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#F5F4F1" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111213" media="(prefers-color-scheme: dark)" />
+    <title>Cap Embroidery</title>
+    <style>
+      html { background: #F5F4F1; }
+      @media (prefers-color-scheme: dark) { html { background: #111213; } }
+    </style>
   </head>
   <body>
     <div id="app">
@@ -15,6 +21,7 @@
       <div id="controls"></div>
       <div id="credits"></div>
     </div>
+    <script type="module" src="/src/analytics.ts"></script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
