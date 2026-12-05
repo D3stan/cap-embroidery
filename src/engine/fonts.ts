@@ -37,10 +37,13 @@ export function fontPath(id: FontId, weight: number, italic: boolean): string {
   return `${id}/${FONTS[id].file}-latin-${w}-${italic && hasItalic(id) ? 'italic' : 'normal'}.woff`;
 }
 
-let custom: opentype.Font | null = null;
-/** The user-supplied font (T13), used when fontId is 'custom'. */
-export const registerCustomFont = (font: opentype.Font | null): void => { custom = font; };
-export const getCustomFont = (): opentype.Font | null => custom;
+const custom = new Map<object, opentype.Font>();
+const MAIN = {};
+/** The user-supplied font (T13), used when fontId is 'custom'. Keyed by slot so design B never sees A's font. */
+export const registerCustomFont = (font: opentype.Font | null, slot: object = MAIN): void => {
+  if (font) custom.set(slot, font); else custom.delete(slot);
+};
+export const getCustomFont = (slot: object = MAIN): opentype.Font | null => custom.get(slot) ?? null;
 
 const cache = new Map<string, Promise<opentype.Font>>();
 

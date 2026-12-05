@@ -4,13 +4,15 @@ const gl = { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '-
 const phone = { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, launchOptions: gl };
 const desktop = { viewport: { width: 1440, height: 900 }, launchOptions: gl };
 
+const port = Number(process.env.E2E_PORT ?? 4317);
+
 export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',
   reporter: process.env.CI ? 'github' : 'list',
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  use: { baseURL: 'http://localhost:4317', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+  use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'phone-light', use: { ...phone, colorScheme: 'light' } },
     { name: 'phone-dark', use: { ...phone, colorScheme: 'dark' } },
@@ -20,9 +22,9 @@ export default defineConfig({
     ...(process.env.WEBKIT ? [{ name: 'webkit-phone', use: { ...devices['iPhone 14'] } }] : []),
   ],
   webServer: {
-    command: 'npm run build && npx vite preview --port 4317 --strictPort',
-    url: 'http://localhost:4317',
-    reuseExistingServer: !process.env.CI,
+    command: `DEV_PAGES=1 VITE_DEV_PAGES=1 npm run build && npx vite preview --port ${port} --strictPort`,
+    url: `http://localhost:${port}`,
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

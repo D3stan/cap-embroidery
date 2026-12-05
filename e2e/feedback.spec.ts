@@ -1,25 +1,13 @@
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer, type ViteDevServer } from 'vite';
-import type { AddressInfo } from 'node:net';
-
-// dev/feedback.html is not part of the production build, so serve the repo with a vite dev server instead of `preview`.
-const test = base.extend<object, { devUrl: string }>({
-  devUrl: [async ({}, use) => {
-    const server: ViteDevServer = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1', watch: null } });
-    await server.listen();
-    await use(`http://127.0.0.1:${(server.httpServer!.address() as AddressInfo).port}/dev/feedback.html`);
-    await server.close();
-  }, { scope: 'worker' }],
-});
+import { test, expect, type Page } from '@playwright/test';
 
 const settle = (page: Page) => page.waitForTimeout(450); // longest enter transition is 280 ms
 const shot = (page: Page, name: string, project: string) => page.screenshot({ path: `shots/feedback-${name}-${project}.png` });
 const kbInset = (page: Page) => page.evaluate(() => document.documentElement.style.getPropertyValue('--kb-inset'));
 
-test.beforeEach(async ({ page, devUrl }) => {
+test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(devUrl);
+  await page.goto('/dev/feedback.html');
   await page.exposeFunction('__errors', () => errors);
 });
 test.afterEach(async ({ page }) => expect(await page.evaluate(() => (window as any).__errors())).toEqual([]));

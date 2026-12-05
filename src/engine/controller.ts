@@ -5,12 +5,13 @@ import { FONTS, getCustomFont, loadFont, registerCustomFont } from './fonts';
 import { loadCustomFontFile } from './customFont';
 import { layout } from './layout';
 import { bbox, inkSize as paintInk, MASK_PAD, paint } from './paint';
-import type { SceneApi } from './scene';
+import type { SceneApi, SlotScene } from './scene';
+import { clamp01, type CompareMode } from './slot';
 import { starPath } from './star';
 import { checkDesign, PPM, type MaskIn } from './stitch';
 import type { StitchJob, StitchResult } from './stitch.worker';
 import type {
-  CheckReport, CustomFont, DesignState, Engine, EngineStatus, Finding, FlatOpts, Layout, LogoAsset, PathCmd, ViewName,
+  CheckReport, CompareApi, CustomFont, DesignState, Engine, EngineStatus, Finding, FlatOpts, Layout, LogoAsset, PathCmd, SlotApi, ViewName,
 } from './types';
 
 /** Engine plus hooks only main.ts/app.ts need. */
@@ -20,7 +21,12 @@ export interface EngineX extends Engine {
   reportError(msg: string): void;
   /** the user-supplied logo and font currently applied (never the default star) */
   getAssets(): { logo: LogoAsset | null; font: CustomFont | null };
+  /** Stops the stitch worker and all callbacks (compare slot B). */
+  destroy(): void;
 }
+
+/** Internal: a compare slot renders into another design's scene instead of owning a canvas. */
+interface Sub { scene: Promise<SlotScene>; init(e: EngineX): Promise<void>; parentStatus(cb: (s: EngineStatus) => void): void }
 
 export interface Jobs { layout: boolean; colors: boolean; geometry: boolean; capColor: boolean; stitch: boolean }
 
@@ -45,7 +51,6 @@ export function planJobs(prev: DesignState | null, next: DesignState, force: { l
 const STAR: LogoAsset = { kind: 'star', aspect: 1, path: starPath(), warnings: [] };
 const PREVIEW_FAILED = "The 3D preview couldn't load. Reload the page to try again.";
 const MISSING_FONT = "This design uses a custom font that isn't on this device.";
-const nope = (w: string) => () => { throw new Error(`not implemented (${w})`); };
 const BOX_W = 100, BOX_H = 60;
 
 /** Maps a finding's mask-mm points to artwork coords: mm from the centre of the artwork canvas, y down. */
@@ -63,14 +68,19 @@ export function toArtwork(f: Finding, l: Layout, lg: LogoAsset | null): Finding 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** `flat` is the legacy v0.1 artwork element (removed in U16); the new UI owns its canvases via `drawFlat`. */
-export async function createEngine(view: HTMLElement, initial: DesignState, flat?: HTMLElement): Promise<EngineX> {
+export const createEngine = (view: HTMLElement, initial: DesignState, flat?: HTMLElement): Promise<EngineX> =>
+  build(view, initial, flat);
+
+async function build(view: HTMLElement | null, initial: DesignState, flat?: HTMLElement, sub?: Sub): Promise<EngineX> {
+  const fontKey = sub ? {} : undefined; // own custom-font slot for B
+  let held = !!sub, destroyed = false;
   let state = clamp(initial);
   let applied: DesignState | null = null;
   let logo: LogoAsset | null = null;
   let customInfo: CustomFont | null = null;
   let logoDirty = false, fontDirty = false;
   let decalGeometry: typeof import('./wrap').decalGeometry | null = null;
-  let scene: SceneApi | null = null, pushed = false, bumpDirty = true;
+  let scene: SlotScene | null = null, primary: SceneApi | null = null, pushed = false, bumpDirty = true;
   let curView: ViewName = 'left';
   let L: Layout | null = null, usedLogo: LogoAsset | null = null, usedState: DesignState | null = null;
   let fontLabel = '', fontLicence = '', usedCustom = false;
@@ -164,7 +174,7 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
       const r = decalGeometry!(scene.meridians(), l.W, l.H, s.yoff);
       geoKey = key; placementMM = r?.placementMM ?? null;
       scene.setDecal(r?.geo ?? null, colorCv, bumpCv);
-      if (curView === 'close') scene.setView('close', s.yoff);
+      if (curView === 'close') primary?.setView('close', s.yoff);
     } else scene.markTexturesDirty();
     pushed = true;
   };
@@ -172,7 +182,7 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
   const fallbackFont = () => loadFont('charis', DEFAULTS.weight, DEFAULTS.italic);
   async function resolveFont(s: DesignState): Promise<{ font: opentype.Font; label: string; licence: string; custom: boolean }> {
     if (s.fontId === 'custom') {
-      const f = getCustomFont();
+      const f = getCustomFont(fontKey);
       if (f && customInfo) { warnedMissing = false; return { font: f, label: customInfo.name, licence: 'user-supplied', custom: true }; }
       // keep state as 'custom' so the font can still arrive (startup restore); render with the default meanwhile
       if (!warnedMissing) { warnedMissing = true; emitError(MISSING_FONT); }
@@ -183,6 +193,7 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
   }
 
   async function step() {
+    if (destroyed) return;
     const s = state;
     const jobs = planJobs(applied, s, { logo: logoDirty, font: fontDirty });
     const needPush = !!scene && !pushed;
@@ -193,12 +204,13 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
       lg = effLogo(s);
       try {
         const f = await resolveFont(s);
+        if (destroyed) return;
         try {
           l = layout(s, f.font, lg);
         } catch (e) {
           if (!f.custom) throw e;
           // a custom font that parses but fails in layout: drop it and use the default
-          registerCustomFont(null); customInfo = null;
+          registerCustomFont(null, fontKey); customInfo = null;
           emitError(`The custom font couldn't be used (${msg(e)}); switched to the default font.`);
           state = clamp({ ...state, fontId: DEFAULTS.fontId });
           changePending = true; schedule();
@@ -245,18 +257,20 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
     } finally { running = false; }
   }
   function schedule() {
+    if (held || destroyed) return;
     if (running) again = true;
     if (!scheduled) { scheduled = true; requestAnimationFrame(run); }
   }
 
   // three.js stays out of the entry chunk; a failed chunk import must read as a plain message
   const libs = Promise.all([import('./scene'), import('./wrap')]).catch(() => { throw new Error(PREVIEW_FAILED); });
-  const sceneP = libs.then(([m, w]) => {
+  const sceneP: Promise<SceneApi | SlotScene> = libs.then(([m, w]) => {
     decalGeometry = w.decalGeometry; // wrap.ts also imports three
-    return m.initScene(view, emitError, (lost) => setStatus({ scene: lost ? 'lost' : 'ready' }));
+    return sub ? sub.scene : m.initScene(view!, emitError, (lost) => setStatus({ scene: lost ? 'lost' : 'ready' }));
   }).then((sc) => {
     scene = sc;
-    if (curView !== 'left') sc.setView(curView, state.yoff);
+    sub?.parentStatus((p) => { if (!destroyed) setStatus({ scene: p.scene }); }); // B follows A's context loss
+    if (!sub) { primary = sc as SceneApi; if (curView !== 'left') primary.setView(curView, state.yoff); }
     if (status.scene !== 'lost') setStatus({ scene: 'ready' }); // the context may be lost while the model loads
     schedule();
     return sc;
@@ -292,6 +306,45 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
     }
   };
 
+  // ---- compare: slot B lives in the same scene, with its own pipeline, worker and font ----
+  let bView: SlotApi | null = null, bEngine: EngineX | null = null, bScene: ReturnType<SceneApi['addSlot']> | null = null;
+  let gen = 0;
+  let cMode: CompareMode = 'wipe', cSplit = 0.5, cGhost = 0.5;
+  const pushCompare = () => (primary as SceneApi | null)?.setCompare(bEngine ? { mode: cMode, split: cSplit, ghost: cGhost } : null);
+  const compareApi: CompareApi = {
+    async start(b) {
+      const sc = (await sceneP) as SceneApi;
+      compareApi.stop();
+      const my = gen;
+      const slot = sc.addSlot();
+      let e: EngineX;
+      try {
+        e = await build(null, b.state, undefined, {
+          scene: Promise.resolve(slot),
+          parentStatus: (cb) => engine.onStatus(cb),
+          init: async (x) => { x.setLogo(b.logo); if (b.font) await x.setCustomFont(b.font); },
+        });
+      } catch (x) { slot.dispose(); throw x; }
+      if (my !== gen) { e.destroy(); slot.dispose(); throw new Error('compare cancelled'); } // stop() or a newer start() won
+      bScene = slot; bEngine = e;
+      // B exposes the SlotApi subset only (no exports, no nested compare)
+      bView = { set: e.set, get: e.get, setLogo: e.setLogo, setCustomFont: e.setCustomFont, onReport: e.onReport, onStatus: e.onStatus,
+        drawFlat: e.drawFlat, inkSize: e.inkSize, onChange: e.onChange };
+      pushCompare();
+      return bView;
+    },
+    stop() {
+      gen++;
+      bEngine?.destroy(); bScene?.dispose();
+      bEngine = bScene = bView = null;
+      pushCompare();
+    },
+    get b() { return bView; },
+    setMode(m) { cMode = m; pushCompare(); },
+    setSplit(x) { cSplit = clamp01(x); pushCompare(); },
+    setGhost(o) { cGhost = clamp01(o); pushCompare(); },
+  };
+
   const engine: EngineX = {
     set(patch) {
       const next = clamp({ ...state, ...patch });
@@ -302,27 +355,20 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
     setLogo(a) { logo = a; logoDirty = true; changePending = true; schedule(); },
     async setCustomFont(f) {
       if (!f) {
-        registerCustomFont(null); customInfo = null;
+        registerCustomFont(null, fontKey); customInfo = null;
         if (state.fontId === 'custom') state = clamp({ ...state, fontId: DEFAULTS.fontId });
       } else {
         const { parsed } = await loadCustomFontFile(f.bytes); // re-validates; throws a readable message
-        registerCustomFont(parsed); customInfo = f; warnedMissing = false;
+        registerCustomFont(parsed, fontKey); customInfo = f; warnedMissing = false;
       }
       fontDirty = true; changePending = true; schedule();
     },
-    setView(v) { curView = v; scene?.setView(v, state.yoff); },
+    setView(v) { curView = v; primary?.setView(v, state.yoff); },
     getView: () => curView,
     onStatus(cb) { statusCbs.push(cb); cb({ ...status }); },
     drawFlat,
     inkSize() { return L ? (inkCache ??= paintInk(colorCv, ppmFor(L))) : { w: 0, h: 0 }; },
-    compare: {
-      start: async () => nope('E2')(),
-      stop: nope('E2'),
-      b: null,
-      setMode: nope('E2'),
-      setSplit: nope('E2'),
-      setGhost: nope('E2'),
-    },
+    compare: compareApi,
     onReport(cb) { reportCbs.push(cb); if (report) cb(report); },
     onError(cb) {
       errorCbs.push(cb);
@@ -331,6 +377,10 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
     },
     onChange: (cb) => { changeCbs.push(cb); },
     reportError: emitError,
+    destroy() {
+      destroyed = true; registerCustomFont(null, fontKey); jobId++; clearTimeout(stitchTimer); worker?.terminate(); worker = null;
+      statusCbs.length = reportCbs.length = changeCbs.length = errorCbs.length = 0;
+    },
     getAssets: () => ({ logo, font: customInfo }),
     exports: {
       svg() { const { L, s, lg } = need(); return new Blob([exportSvg(L, lg, s, fontLabel)], { type: 'image/svg+xml' }); },
@@ -340,12 +390,14 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
         const { L, s, lg } = need();
         return specMd({ state: s, layout: L, report, placementMM, fontLabel, fontLicence, custom: usedCustom, logo: lg });
       },
-      async mockup() { return (await sceneP).screenshot(); },
+      async mockup() { return ((await sceneP) as SceneApi).screenshot(); },
       thumbnail: (px = 256) => thumbnailBlob(drawFlat, px),
       bundle: (name) => bundleFiles(name, engine.exports),
       specText: () => specPlain(engine.exports.specMd()),
     },
   };
+  if (sub) { await sub.init(engine); held = false; }
+  if (!sub && (import.meta.env.DEV || import.meta.env.VITE_DEV_PAGES)) Object.assign(window, { __capEngine: engine });
   schedule();
   return engine;
 }
