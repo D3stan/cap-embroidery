@@ -33,6 +33,7 @@ export function createStack(cap = CAP, now: () => number = Date.now) {
       lastKey = '';
       return s;
     },
+    breakBurst() { lastKey = ''; },
     clear() { undo = []; redo = []; lastKey = ''; },
     canUndo: () => undo.length > 0,
     canRedo: () => redo.length > 0,
@@ -43,7 +44,11 @@ type Stack = ReturnType<typeof createStack>;
 const stacks: Record<Side, Stack> = { a: createStack(), b: createStack() };
 
 /** One history per compared side; U15 uses this to clear or inspect B. */
-export const history = { forSide: (s: Side): Stack => stacks[s] };
+export const history = {
+  forSide: (s: Side): Stack => stacks[s],
+  /** Ends the current coalescing burst on both sides (call on slider commit or after a fix). */
+  breakBurst() { stacks.a.breakBurst(); stacks.b.breakBurst(); },
+};
 
 const textLike = (el: EventTarget | null) => {
   const e = el as HTMLElement | null;
@@ -61,6 +66,7 @@ export function mount(ctx: Ctx): void {
   const snap = (t: DesignTarget): Snap => ({ state: t.get(), assets: t.assets() });
   const sync = () => store.set({ canUndo: stacks[side()].canUndo(), canRedo: stacks[side()].canRedo() });
 
+  let busy = false, inAssets = false;
   // Tools call ctx.design().set / setAssets; record the state from before each call.
   const wrapped = new WeakMap<DesignTarget, DesignTarget>();
   const wrap = (t: DesignTarget): DesignTarget => {
@@ -69,13 +75,17 @@ export function mount(ctx: Ctx): void {
       w = {
         ...t,
         set: (p) => {
-          stacks[side()].record(snap(t), Object.keys(p).sort().join());
+          const cur = t.get() as unknown as Record<string, unknown>;
+          const noop = Object.entries(p).every(([k, v]) => Object.is(cur[k], v));
+          if (!noop && !busy && !inAssets) stacks[side()].record(snap(t), Object.keys(p).sort().join());
           t.set(p);
           sync();
         },
         setAssets: (p) => {
           stacks[side()].record(snap(t), '');
           const r = t.setAssets(p);
+          inAssets = true; // set() calls made by the same upload belong to this step
+          void r.finally(() => queueMicrotask(() => { inAssets = false; }));
           sync();
           return r;
         },
@@ -86,7 +96,6 @@ export function mount(ctx: Ctx): void {
   };
   ctx.design = () => wrap(current());
 
-  let busy = false;
   const apply = async (dir: 'undo' | 'redo') => {
     if (busy) return;
     const t = current(), s = stacks[side()][dir](snap(t));
@@ -94,7 +103,7 @@ export function mount(ctx: Ctx): void {
     busy = true;
     try {
       const cur = t.assets();
-      if (s.assets.logo !== cur.logo || s.assets.font !== cur.font) await t.setAssets(s.assets);
+      if (s.assets.logo?.asset !== cur.logo?.asset || s.assets.font?.font !== cur.font?.font) await t.setAssets(s.assets);
       t.set(s.state);
     } finally { busy = false; sync(); }
     announce(dir === 'undo' ? 'Undone' : 'Redone');
@@ -104,9 +113,11 @@ export function mount(ctx: Ctx): void {
   ctx.cmd.on('redo', () => void apply('redo'));
   offKey?.(); // mounted again (tests): drop the old listener
   const onKey = (e: KeyboardEvent) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'z' || textLike(e.target)) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || textLike(e.target)) return;
+    const z = e.code === 'KeyZ' || e.key.toLowerCase() === 'z', y = e.code === 'KeyY' || e.key.toLowerCase() === 'y';
+    if (!z && !y) return;
     e.preventDefault();
-    ctx.cmd.emit(e.shiftKey ? 'redo' : 'undo');
+    ctx.cmd.emit(y || e.shiftKey ? 'redo' : 'undo');
   };
   addEventListener('keydown', onKey);
   offKey = () => removeEventListener('keydown', onKey);

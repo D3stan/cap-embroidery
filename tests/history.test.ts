@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createStore } from '../src/ui/store';
 import { createStack, history, mount } from '../src/ui/history';
 import type { Assets, Cmd, Ctx, DesignState, DesignTarget } from '../src/ui/types';
@@ -34,7 +34,7 @@ function setup() {
   const target = {
     get: () => ({ ...a }) as unknown as DesignState,
     set: (p: Record<string, unknown>) => void Object.assign(a, p),
-    assets: () => assets,
+    assets: () => ({ logo: assets.logo && { ...assets.logo }, font: assets.font && { ...assets.font } }),
     setAssets: async (p: Partial<Assets>) => void (assets = { ...assets, ...p }),
   } as unknown as DesignTarget;
   const store = createStore();
@@ -73,11 +73,58 @@ describe('mount', () => {
     const { ctx, getAssets } = setup();
     const logo = { asset: {}, blob: {} } as unknown as NonNullable<Assets['logo']>;
     await ctx.design().setAssets({ logo });
-    expect(getAssets().logo).toBe(logo);
+    expect(getAssets().logo?.asset).toBe(logo.asset);
     ctx.cmd.emit('undo'); await tick();
     expect(getAssets().logo).toBeNull();
     ctx.cmd.emit('redo'); await tick();
-    expect(getAssets().logo).toBe(logo);
+    expect(getAssets().logo?.asset).toBe(logo.asset);
+  });
+  it('does not re-apply unchanged assets on undo', async () => {
+    const { ctx } = setup();
+    const spy = vi.spyOn(ctx.design(), 'setAssets');
+    ctx.design().set({ capH: 1 });
+    ctx.cmd.emit('undo'); await tick();
+    expect(spy).not.toHaveBeenCalled();
+  });
+  it('merges set() calls during an upload into the asset step', async () => {
+    const { ctx, a } = setup();
+    const logo = { asset: {}, blob: {} } as unknown as NonNullable<Assets['logo']>;
+    await ctx.design().setAssets({ logo });
+    ctx.design().set({ capH: 5 }); // same microtask window as the upload's resolution
+    await tick();
+    ctx.design().set({ capH: 6 });
+    ctx.cmd.emit('undo'); await tick();
+    expect(a.capH).toBe(5);
+    ctx.cmd.emit('undo'); await tick();
+    ctx.cmd.emit('undo'); await tick();
+    expect(history.forSide('a').canUndo()).toBe(false);
+  });
+  it('skips no-op sets', () => {
+    const { ctx, store } = setup();
+    ctx.design().set({ capH: 0 });
+    expect(store.get().canUndo).toBe(false);
+  });
+  it('does not record while restoring', async () => {
+    const { ctx, a } = setup();
+    const logo = { asset: {}, blob: {} } as unknown as NonNullable<Assets['logo']>;
+    await ctx.design().setAssets({ logo });
+    await tick();
+    ctx.cmd.emit('undo'); // async restore in flight
+    ctx.design().set({ capH: 9 });
+    await tick();
+    expect(history.forSide('a').canUndo()).toBe(false);
+  });
+  it('breakBurst splits a burst; Ctrl+Y and KeyZ code work', async () => {
+    const { ctx, a } = setup();
+    ctx.design().set({ capH: 1 });
+    history.breakBurst();
+    ctx.design().set({ capH: 2 });
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', key: 'я', ctrlKey: true }));
+    await tick();
+    expect(a.capH).toBe(1);
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true }));
+    await tick();
+    expect(a.capH).toBe(2);
   });
   it('keeps one history per side', () => {
     const { ctx, store } = setup();
