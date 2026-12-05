@@ -21,6 +21,7 @@ export function mount(ctx: Ctx): void {
   let said: string | null = null; // fix message waiting for the re-run to settle
   let hold = 0;
   let wait = 0;
+  let notesOpen = false; // survives re-renders
 
   const bar = (label: string, v: number, max: number) => {
     const i = h('i');
@@ -41,7 +42,7 @@ export function mount(ctx: Ctx): void {
     history.breakBurst(); // a fix is its own undo step
     d.set(fix.patch);
     history.breakBurst();
-    toast.show({ msg: fix.msg, action: { label: 'Undo', run: () => { said = null; cmd.emit('undo'); announce('Undone'); } } });
+    toast.show({ msg: fix.msg, action: { label: 'Undo', run: () => { said = null; cmd.emit('undo'); } } });
   }
 
   function body(r: CheckReport | null, withGetFiles: boolean): HTMLElement {
@@ -70,7 +71,7 @@ export function mount(ctx: Ctx): void {
         h('div', { class: 'check__bars', 'aria-hidden': 'true' }, bar('W', r.inkW, BOX.w), bar('H', r.inkH, BOX.h))),
       ...(pass ? [] : [list]),
       ...(pass && withGetFiles ? [h('button', { type: 'button', class: 'check__primary', onclick: () => cmd.emit('get-files') }, 'Get files')] : []),
-      ...(notes.length ? [h('details', { class: 'check__notes' },
+      ...(notes.length ? [h('details', { class: 'check__notes', open: notesOpen, ontoggle: (e: Event) => { notesOpen = (e.target as HTMLDetailsElement).open; } },
         h('summary', null, `Notes for the shop (${notes.length})`),
         h('ul', { class: 'check__list', role: 'list' }, notes.map((c) =>
           createFixCard({ level: 'WARN', title: c.info.title, why: c.info.why, labels: [], onFix: () => {} }).el)))] : []),
@@ -86,15 +87,24 @@ export function mount(ctx: Ctx): void {
     if (keep && !document.activeElement?.closest('.check, .aside')?.isConnected) mine.querySelector<HTMLElement>('.check__headline')?.focus();
   }
 
-  ctx.engine.onReport((r) => {
-    report = r;
-    const st = ctx.design().get();
-    const fails = cardsFor(r.findings, 'FAIL', st, r).length;
-    clearTimeout(wait);
-    setTimeout(() => {
-      render();
-      if (said) { announce(fails ? `${said}. ${plural(fails)} left to fix` : `${said}. Ready to stitch`); said = null; }
-    }, Math.max(0, hold - Date.now()));
+  // reports come from the side being edited (A, or B in compare); stale subscriptions are ignored by generation
+  let gen = 0;
+  function attach(): void {
+    const mine = ++gen;
+    ctx.design().onReport((r) => {
+      if (mine !== gen) return;
+      report = r;
+      const fails = cardsFor(r.findings, 'FAIL', ctx.design().get(), r).length;
+      clearTimeout(wait);
+      setTimeout(() => {
+        render();
+        if (said) { announce(fails ? `${said}. ${plural(fails)} left to fix` : `${said}. Ready to stitch`); said = null; }
+      }, Math.max(0, hold - Date.now()));
+    });
+  }
+  attach();
+  store.subscribe((s, prev) => {
+    if (s.compare?.editing !== prev.compare?.editing) queueMicrotask(attach); // after setTarget has run
   });
   render();
 }
