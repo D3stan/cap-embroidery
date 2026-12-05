@@ -60,7 +60,7 @@ export function createUI(root: HTMLElement) {
       mountTopbar(ctx);
       mountTabs(ctx, sh);
       store.subscribe((s) => { sh.compareStrip.hidden = !s.compare; });
-      for (const m of [mountStage, mountText, mountLogo, mountColours, mountLayout, mountChecks, mountGetFiles, mountMyDesigns, mountCompare, mountHistory]) m(ctx);
+      for (const m of [mountHistory, mountStage, mountText, mountLogo, mountColours, mountLayout, mountChecks, mountGetFiles, mountMyDesigns, mountCompare]) m(ctx);
       return ctx;
     },
   };
