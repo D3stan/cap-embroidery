@@ -33,6 +33,16 @@ function setup(init: Partial<DesignState> = {}) {
   return { st, store, emit, target, ctx, panel, parseFont, getAssets: () => assets, q: <T extends Element>(s: string) => panel.querySelector<T>(s)! };
 }
 
+/** Click the Upload font card and answer the file input it opens (it is created on demand). */
+function choose(t: { panel: HTMLElement }, file: File): void {
+  let input: HTMLInputElement | undefined;
+  const spy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) { input = this; });
+  t.panel.querySelector<HTMLElement>('.fp__upload')!.click();
+  spy.mockRestore();
+  Object.defineProperty(input!, 'files', { value: [file], configurable: true });
+  input!.dispatchEvent(new Event('change'));
+}
+
 describe('snapFace', () => {
   it('keeps what exists', () => expect(snapFace('montserrat', 700, true)).toEqual({ weight: 700, italic: true, note: null }));
   it('snaps to the nearest shipped weight, ties heavier, and says so', () => {
@@ -117,9 +127,7 @@ describe('text tool', () => {
   it('font upload goes through app.parseFont then setAssets and selects custom', async () => {
     const t = setup();
     const file = new File([new Uint8Array(4)], 'Club.ttf');
-    const input = t.q<HTMLInputElement>('input[type=file]');
-    Object.defineProperty(input, 'files', { value: [file], configurable: true });
-    input.dispatchEvent(new Event('change'));
+    choose(t, file);
     await vi.waitFor(() => expect(t.st.fontId).toBe('custom'));
     expect(t.parseFont).toHaveBeenCalledWith(file);
     expect(t.getAssets().font?.font.name).toBe('Club.ttf');
@@ -128,9 +136,7 @@ describe('text tool', () => {
   it('a bad font file shows an alert toast and changes nothing', async () => {
     const t = setup();
     t.parseFont.mockRejectedValueOnce(new Error('That is not a font'));
-    const input = t.q<HTMLInputElement>('input[type=file]');
-    Object.defineProperty(input, 'files', { value: [new File([], 'x.ttf')], configurable: true });
-    input.dispatchEvent(new Event('change'));
+    choose(t, new File([], 'x.ttf'));
     await vi.waitFor(() => expect(document.body.textContent).toContain('That is not a font'));
     expect(t.st.fontId).toBe('montserrat');
   });

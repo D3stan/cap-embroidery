@@ -24,11 +24,14 @@ export interface FontView { text: string; fontId: FontChoice; custom: { name: st
 
 /** Horizontal scroll-snap row of font cards showing the user's text, plus the Upload card (04-ui 3.8). Faces load when the row first intersects. */
 export function createFontPicker(o: { onPick(id: FontChoice): void; onFile(f: File): void; onRemove(): void }): { el: HTMLElement; set(v: FontView): void; destroy(): void } {
-  const input = h('input', { type: 'file', class: 'sr-only', accept: '.ttf,.otf,.woff', 'aria-label': 'Upload font file', tabindex: -1 });
-  input.addEventListener('change', () => { const f = input.files?.[0]; input.value = ''; if (f) o.onFile(f); });
-  const pick = (): void => input.click();
+  // a detached input per pick: no second `input[type=file]` in the page for other tools (or tests) to hit by mistake
+  const pick = (): void => {
+    const input = h('input', { type: 'file', accept: '.ttf,.otf,.woff' });
+    input.addEventListener('change', () => { const f = input.files?.[0]; if (f) o.onFile(f); });
+    input.click();
+  };
   const row = h('div', { class: 'fp__row', role: 'radiogroup', 'aria-label': 'Font' });
-  const el = h('div', { class: 'fp' }, row, input);
+  const el = h('div', { class: 'fp' }, row);
   let v: FontView = { text: '', fontId: 'montserrat', custom: null };
   let radios: HTMLElement[] = [], ids: FontChoice[] = [], io: IntersectionObserver | null = null;
 

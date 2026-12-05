@@ -5,6 +5,11 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `shots/u9-${n
 const state = (page: Page) => page.evaluate(() => (window as any).__capEngine.get() as { text: string; fontId: string; weight: number; italic: boolean });
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 768;
 
+const chooseFont = async (page: Page, file: Parameters<import('@playwright/test').FileChooser['setFiles']>[0]) => {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.fp__upload').click()]);
+  await chooser.setFiles(file);
+};
+
 test.beforeEach(async ({ page }) => {
   test.setTimeout(180_000); // cold swiftshader start-up is slow
   const errors: string[] = [];
@@ -108,7 +113,7 @@ test('keyboard open: only field + quick picks, pinned to the bottom, stage on Ar
 });
 
 test('custom font: upload, shows first, weights replaced by a note, remove with undo', async ({ page }) => {
-  await page.locator('.fp input[type=file]').setInputFiles(FONT);
+  await chooseFont(page, FONT);
   await expect.poll(async () => (await state(page)).fontId).toBe('custom');
   const card = page.getByRole('radio', { name: /^Pacifico Regular/ });
   await expect(card).toHaveAttribute('aria-checked', 'true');
@@ -126,7 +131,7 @@ test('custom font: upload, shows first, weights replaced by a note, remove with 
 });
 
 test('a file that is not a font shows an error toast', async ({ page }) => {
-  await page.locator('.fp input[type=file]').setInputFiles({ name: 'x.ttf', mimeType: 'font/ttf', buffer: Buffer.from('nope') });
+  await chooseFont(page, { name: 'x.ttf', mimeType: 'font/ttf', buffer: Buffer.from('nope') });
   await expect(page.locator('.toast')).toBeVisible();
   expect((await state(page)).fontId).toBe('charis');
 });
