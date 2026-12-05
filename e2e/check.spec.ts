@@ -60,7 +60,7 @@ test('check: desktop aside shows the same card, Get files and recent designs', a
   await open(page, FAILING);
   const aside = page.locator('.aside');
   await expect(aside.locator('.check__headline')).toHaveText("Won't stitch well yet");
-  await expect(aside.getByRole('button', { name: 'Download files' })).toBeVisible();
+  await expect(aside.getByRole('button', { name: 'Get files' })).toBeVisible();
   await aside.locator('.fixcard__btn:not(.fixcard__btn--link)').first().click();
   await expect(page.locator('.toast')).toBeVisible();
 });

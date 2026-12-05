@@ -15,14 +15,14 @@ export function createAside(ctx: Ctx, host: HTMLElement): { setCheck(body: Node)
     h('section', { class: 'aside__card', 'aria-labelledby': 'aside-files' },
       h('h2', { class: 'aside__title', id: 'aside-files' }, 'Get files'),
       h('p', { class: 'aside__text' }, 'Artwork, preview and spec sheet for your embroiderer.'),
-      h('button', { type: 'button', class: 'aside__btn', onclick: () => ctx.cmd.emit('get-files') }, 'Download files')),
+      h('button', { type: 'button', class: 'aside__btn', onclick: () => ctx.cmd.emit('get-files') }, 'Get files')),
     recentCard,
   );
 
   let urls: string[] = [];
   async function refresh(): Promise<void> {
     let items: DesignSummary[] = [];
-    try { items = (await ctx.app.listDesigns?.() ?? []).sort((a, b) => b.savedAt - a.savedAt).slice(0, 3); } catch { /* storage blocked: no list */ }
+    try { items = (await ctx.app.listDesigns()).sort((a, b) => b.savedAt - a.savedAt).slice(0, 3); } catch { /* storage blocked: no list */ }
     urls.forEach((u) => URL.revokeObjectURL(u));
     urls = [];
     recent.replaceChildren(...items.map((d) => {
@@ -35,6 +35,6 @@ export function createAside(ctx: Ctx, host: HTMLElement): { setCheck(body: Node)
     recentCard.hidden = items.length === 0;
   }
   void refresh();
-  ctx.app.onDesignsChanged?.(() => void refresh()); // optional: shell tests mount with a bare app stub
+  ctx.app.onDesignsChanged(() => void refresh());
   return { setCheck: (body) => check.replaceChildren(body) };
 }

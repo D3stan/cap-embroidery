@@ -1,11 +1,12 @@
 import './check.css';
-import type { CheckReport, DesignState } from '../../engine/types';
+import type { CheckReport } from '../../engine/types';
 import { announce } from '../announce';
 import { createFixCard } from '../components/fixCard';
 import { toast } from '../components/toast';
 import { h } from '../dom';
 import { BOX, cardsFor, type Card } from '../fixes';
 import { createAside } from '../aside';
+import { history } from '../history';
 import type { Ctx } from '../types';
 
 const SPIN_MS = 150; // 04-ui §3.11: the fix button shows a spinner for at least this long
@@ -32,15 +33,15 @@ export function mount(ctx: Ctx): void {
     if (fix.nav) { store.set({ tool: 'text', detent: 'expanded' }); return; }
     if (!fix.patch) return;
     const d = ctx.design();
-    const before = d.get() as unknown as Record<string, unknown>;
-    const back = Object.fromEntries(Object.keys(fix.patch).map((k) => [k, before[k]])) as Partial<DesignState>;
     card.setBusy(i);
     hold = Date.now() + SPIN_MS;
     said = fix.msg;
     clearTimeout(wait);
     wait = window.setTimeout(render, 10_000); // never leave a spinner behind if the engine reports nothing new
+    history.breakBurst(); // a fix is its own undo step
     d.set(fix.patch);
-    toast.show({ msg: fix.msg, action: { label: 'Undo', run: () => { said = null; d.set(back); announce('Undone'); } } });
+    history.breakBurst();
+    toast.show({ msg: fix.msg, action: { label: 'Undo', run: () => { said = null; cmd.emit('undo'); announce('Undone'); } } });
   }
 
   function body(r: CheckReport | null, withGetFiles: boolean): HTMLElement {
@@ -85,17 +86,15 @@ export function mount(ctx: Ctx): void {
     if (keep && !document.activeElement?.closest('.check, .aside')?.isConnected) mine.querySelector<HTMLElement>('.check__headline')?.focus();
   }
 
-  ctx.engine.onReport?.((r) => { // optional: shell tests mount with a bare engine stub
+  ctx.engine.onReport((r) => {
     report = r;
     const st = ctx.design().get();
     const fails = cardsFor(r.findings, 'FAIL', st, r).length;
-    store.set({ fails, notes: cardsFor(r.findings, 'WARN', st, r).length });
     clearTimeout(wait);
     setTimeout(() => {
       render();
       if (said) { announce(fails ? `${said}. ${plural(fails)} left to fix` : `${said}. Ready to stitch`); said = null; }
     }, Math.max(0, hold - Date.now()));
   });
-  ctx.engine.onStatus?.((s) => store.set({ checking: s.checking }));
   render();
 }
