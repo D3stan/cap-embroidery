@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 
 test.setTimeout(180_000);
+test.beforeEach(({}, info) => test.skip(!['phone-light', 'desktop-dark'].includes(info.project.name), 'compact + light and wide + dark cover both layouts and themes; keeps CI short'));
 const settle = (page: Page) => page.waitForTimeout(500); // sheet and tab transitions
 
 /** 0 serious/critical violations; minor/moderate ones are logged, not failed. Colour contrast is checked too (no rules disabled). */

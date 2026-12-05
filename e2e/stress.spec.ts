@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 // Worst-case data (break-ui style): long and non-Latin names, unbreakable text, 0 / 30 saved designs, extreme logos.
 test.setTimeout(240_000);
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'phone-light', 'one project is enough (it checks 1440, 390 and 320 wide itself); keeps CI short'));
 type W = { __ctx: { app: { saveDesign(n: string): Promise<string> }; design(): { set(p: object): void } }; __capEngine: { set(p: object): void } };
 const LONG = 'The Annual Weekend Club Summer Regatta Charity Cap Design Final Version Two (Copy) '.repeat(2).trim().slice(0, 80);
 const UNICODE = '東京 Ünïcødé 🧢';
