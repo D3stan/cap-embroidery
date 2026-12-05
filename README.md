@@ -4,7 +4,10 @@ Design an embroidered cap logo, preview it in 3D on a real cap model, and export
 
 Live: https://cap.0xpuddu.com
 
-<!-- TODO: add a screenshot here -->
+<p>
+  <img src="docs/screenshots/desktop-dark.png" alt="Cap Embroidery on desktop, dark theme: text tools, 3D cap preview and stitch check" width="62%">
+  <img src="docs/screenshots/phone-light.png" alt="Cap Embroidery on a phone, light theme" width="22%">
+</p>
 
 ## Features
 
@@ -21,6 +24,8 @@ npm ci
 npm run dev
 npm run check
 ```
+
+The screenshots above are regenerated with `npm run screenshots`.
 
 ## Privacy
 
