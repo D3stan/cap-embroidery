@@ -104,7 +104,7 @@ describe('engine contract', () => {
     await vi.waitFor(() => expect(last(seen).scene).toBe('ready'), W);
     expect(engine.getView()).toBe('left');
     expect(engine.inkSize()).toEqual({ w: 10, h: 5 });
-    expect(() => engine.compare.setSplit(0.5)).toThrow('not implemented (E2)');
+    expect(engine.compare.b).toBeNull();
   });
 
   it('exports wiring: specText has no markdown headings; bundle and thumbnail run through the engine', async () => {
