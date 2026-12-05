@@ -6,3 +6,6 @@ coverage/
 *.blend1
 .venv/
 .claude/
+shots/
+test-results/
+playwright-report/
