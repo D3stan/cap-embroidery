@@ -69,7 +69,7 @@ class FakeWorker {
 }
 const ok = { findings: [], inkW: 10, inkH: 5, pass: true };
 
-async function load(scene: 'ok' | 'throw' | 'import-fails' | 'lost-while-loading') {
+async function load(scene: 'ok' | 'throw' | 'import-fails' | 'lost-while-loading' | 'decal-throws') {
   vi.resetModules();
   let onCtx: (lost: boolean) => void = () => {};
   vi.doMock('../src/engine/fonts', async (orig) => ({ ...(await orig<object>()), loadFont: async () => font }));
@@ -82,7 +82,7 @@ async function load(scene: 'ok' | 'throw' | 'import-fails' | 'lost-while-loading
       onCtx = cb;
       if (scene === 'throw') throw new Error('3D preview needs WebGL');
       if (scene === 'lost-while-loading') cb(true);
-      return { maxTextureSize: 4096, meridians: () => [], setView() {}, setCapColor() {}, markTexturesDirty() {}, setDecal() {},
+      return { maxTextureSize: 4096, meridians: () => [], setView() {}, setCapColor() {}, markTexturesDirty() {}, setDecal() { if (scene === 'decal-throws') throw new Error('GL error'); },
         screenshot: async () => new Blob() };
     },
   }));
@@ -134,6 +134,23 @@ describe('engine contract', () => {
     await vi.waitFor(() => expect(last(b.seen).scene).toBe('failed'), W);
     expect(errs).toContain("The 3D preview couldn't load. Reload the page to try again.");
     await expect(b.engine.exports.mockup()).rejects.toThrow("The 3D preview couldn't load. Reload the page to try again.");
+  });
+
+  it.each(['throw', 'import-fails', 'decal-throws'] as const)('scene %s: layout, the stitch check and drawFlat still work', async (kind) => {
+    const { engine, seen } = await load(kind);
+    const reports: { pass: boolean }[] = [];
+    engine.onReport((r) => reports.push(r));
+    let changes = 0;
+    (engine as unknown as { onChange(cb: () => void): void }).onChange(() => changes++);
+    await vi.waitFor(() => expect(last(seen).scene).toBe(kind === 'decal-throws' ? 'ready' : 'failed'), W);
+    engine.set({ text: 'B' });
+    await vi.waitFor(() => expect(seen.some((s) => s.checking)).toBe(true), W);
+    await vi.waitFor(() => expect(reports.length).toBeGreaterThan(0), W);
+    expect(last(seen).checking).toBe(false);
+    expect(changes).toBeGreaterThan(0);
+    const c = { width: 0, height: 0, getContext: ctxStub } as unknown as HTMLCanvasElement;
+    engine.drawFlat(c, { pxPerMM: 4 });
+    expect([c.width, c.height]).toEqual([400, 240]);
   });
 
   it('lost -> ready via the context callback; a loss during loading is not overwritten', async () => {

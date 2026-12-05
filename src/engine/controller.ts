@@ -236,9 +236,12 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
       flatUpdate();
     }
     if (flat) flat.style.background = s.capColor; // thread colours need the cap behind them to be visible
-    if (scene) {
-      if (jobs.capColor || needPush) scene.setCapColor(s.capColor);
-      if (jobs.geometry || needPush || jobs.colors) pushDecal(s, l);
+    // the 3D side is optional: a throwing scene must not stop the check (the next change retries the push)
+    if (scene && decalGeometry) {
+      try {
+        if (jobs.capColor || needPush) scene.setCapColor(s.capColor);
+        if (jobs.geometry || needPush || jobs.colors) pushDecal(s, l);
+      } catch (e) { pushed = false; emitError(msg(e)); }
     }
     applied = s;
     if (changePending) { changePending = false; changed(); }
