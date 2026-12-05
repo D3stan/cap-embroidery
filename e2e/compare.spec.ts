@@ -49,7 +49,7 @@ test('compare: wipe, side by side, ghost, divider keyboard, exit', async ({ page
   // ghost + opacity slider
   await modes.getByRole('radio', { name: 'Ghost' }).click();
   await expect(page.getByText("B's design on A's cap")).toBeVisible();
-  await expect(page.getByRole('slider', { name: 'Ghost opacity' })).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'B over A' })).toBeVisible();
   await settle(page);
   await shot(page, 'ghost', proj);
 

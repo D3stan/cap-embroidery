@@ -14,13 +14,18 @@ export function createDivider(o: { value: number; onChange(v: number): void }) {
     knob.setAttribute('aria-valuetext', `${n} percent`);
     if (notify) o.onChange(v);
   };
-  let from: { x: number; moved: boolean } | null = null;
-  knob.addEventListener('pointerdown', (e) => { knob.setPointerCapture?.(e.pointerId); from = { x: e.clientX, moved: false }; });
+  let from: { x: number; off: number; moved: boolean } | null = null; // off: grab offset from the knob centre, so a drag is 1:1
+  knob.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    knob.setPointerCapture?.(e.pointerId);
+    const k = knob.getBoundingClientRect();
+    from = { x: e.clientX, off: e.clientX - (k.left + k.width / 2), moved: false };
+  });
   knob.addEventListener('pointermove', (e) => {
     if (!from) return;
     if (Math.abs(e.clientX - from.x) > 4) from.moved = true;
     const r = el.getBoundingClientRect();
-    if (from.moved && r.width) set((e.clientX - r.left) / r.width, true);
+    if (from.moved && r.width) set((e.clientX - from.off - r.left) / r.width, true);
   });
   knob.addEventListener('pointerup', () => { if (from && !from.moved) set(0.5, true); from = null; });
   knob.addEventListener('pointercancel', () => { from = null; });

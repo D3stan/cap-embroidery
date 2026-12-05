@@ -31,13 +31,14 @@ export function mount(ctx: Ctx): void {
     const c = store.get().compare;
     if (!live || !c || c.editing === side) return;
     ctx.setTarget(side === 'b' ? live.b : null); // before the store change: tools re-read design() on `editing`
-    const split = c.mode === 'wipe' ? (side === 'a' ? 1 : 0) : c.split; // in wipe, the picked side fills the stage
-    engine.compare.setSplit(split);
-    patch({ editing: side, split });
+    const split = c.mode === 'wipe' ? (side === 'a' ? 0.85 : 0.15) : c.split; // in wipe, the picked side mostly fills the stage (knob stays on-stage)
+    const ghost = c.mode === 'ghost' ? (side === 'a' ? 0 : 1) : c.ghost; // in ghost, the picked side is the one shown
+    engine.compare.setSplit(split); engine.compare.setGhost(ghost);
+    patch({ editing: side, split, ghost });
   };
 
   async function begin(id?: string): Promise<void> {
-    if (store.get().compare || starting) return;
+    if (store.get().compare || starting) { toast.show({ msg: 'Already comparing. Close the comparison first.' }); return; }
     if (store.get().scene === 'failed') { // shortcut: no Artwork-only compare until U15
       toast.show({ msg: "Compare needs the 3D preview, which isn't available in this browser." });
       return;
@@ -48,7 +49,9 @@ export function mount(ctx: Ctx): void {
       let src: { state: ReturnType<typeof engine.get>; assets: Assets } = { state: engine.get(), assets: app.currentAssets() };
       if (id) {
         src = await app.readDesign(id);
-        name = (await app.listDesigns()).find((d) => d.id === id)?.name ?? 'Saved design';
+        name = (await app.listDesigns().catch(() => [])).find((d) => d.id === id)?.name ?? 'Saved design';
+        const w = (src as { warnings?: string[] }).warnings?.[0];
+        if (w) toast.show({ msg: w });
       }
       const slot = await engine.compare.start({ state: src.state, logo: src.assets.logo?.asset ?? null, font: src.assets.font?.font ?? null });
       let assets = src.assets;
@@ -56,9 +59,10 @@ export function mount(ctx: Ctx): void {
         set: slot.set, get: slot.get, onReport: slot.onReport, drawFlat: slot.drawFlat, inkSize: slot.inkSize,
         assets: () => assets,
         async setAssets(p) {
-          assets = { ...assets, ...p };
-          if ('logo' in p) slot.setLogo(assets.logo?.asset ?? null);
-          if ('font' in p) await slot.setCustomFont(assets.font?.font ?? null);
+          const next = { ...assets, ...p };
+          if ('logo' in p) slot.setLogo(next.logo?.asset ?? null);
+          if ('font' in p) await slot.setCustomFont(next.font?.font ?? null);
+          assets = next; // only once the slot accepted it
         },
       };
       const divider = createDivider({ value: 0.5, onChange: (v) => { engine.compare.setSplit(v); patch({ split: v }); } });
@@ -70,30 +74,38 @@ export function mount(ctx: Ctx): void {
       store.set({ compare: { mode: 'wipe', split: 0.5, ghost: 0.5, editing: 'b' } });
       announce(`Comparing with ${name}`);
       strip.seg.el.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
-    } catch (e) { engine.compare.stop(); fail(ctx, e); } finally { starting = false; }
+    } catch (e) { teardown(); fail(ctx, e); } finally { starting = false; }
   }
 
   function exit(): void {
     // U15 hook: ask "Discard B? [Discard] [Save B]" here, before tearing down, when B has unsaved edits.
     if (!live) return;
+    teardown();
+    announce('Left compare');
+    document.querySelector<HTMLElement>('.topbar__name')?.focus();
+  }
+
+  /** Undoes everything `begin` may have done; safe to call at any point of a failed start. */
+  function teardown(): void {
     engine.compare.stop();
     ctx.setTarget(null);
-    live.divider.destroy(); live.labels.destroy(); live = null;
+    live?.divider.destroy(); live?.labels.destroy(); live = null;
     ctx.slots.stage.removeAttribute('data-cmp-mode');
-    store.set({ compare: null });
-    announce('Left compare');
+    if (store.get().compare) store.set({ compare: null });
   }
 
   function chooser(opener: HTMLElement): void {
     let rows: ReturnType<typeof createDesignRow>[] = [];
+    let closed = false;
     const dup = h('button', { type: 'button', class: 'cmpsheet__dup', onclick: () => { s.close(); void begin(); } }, 'Duplicate this design');
     const list = h('ul', { class: 'cmplist', role: 'list', style: 'margin:0;padding:0' });
     const note = h('p', { class: 'cmpsheet__empty' }, 'Loading saved designs…');
     const s = openSheet({
-      title: 'Compare with…', width: 480, opener, onClose: () => rows.forEach((r) => r.destroy()),
+      title: 'Compare with…', width: 480, opener, onClose: () => { closed = true; rows.forEach((r) => r.destroy()); },
       body: h('div', { class: 'cmpsheet' }, dup, h('h3', { class: 'cmpsheet__h' }, 'Saved designs'), note, list),
     });
     void app.listDesigns().then((ds) => {
+      if (closed) return;
       note.hidden = ds.length > 0;
       note.textContent = 'Nothing saved yet.';
       rows = ds.map((d) => createDesignRow(d, { current: d.id === session.id, onOpen: () => { s.close(); void begin(d.id); }, onMore: () => {} }));
@@ -103,6 +115,7 @@ export function mount(ctx: Ctx): void {
 
   cmd.on('compare', (arg) => {
     if (typeof arg === 'string') void begin(arg);
+    else if (store.get().compare || starting) toast.show({ msg: 'Already comparing. Close the comparison first.' });
     else chooser((document.activeElement as HTMLElement | null) ?? document.body);
   });
   cmd.on('compare-exit', exit);

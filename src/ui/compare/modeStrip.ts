@@ -11,7 +11,7 @@ export function createModeStrip(o: { mode: Mode; ghost: number; onMode(m: Mode):
     options: [{ value: 'wipe', label: 'Wipe' }, { value: 'side', label: 'Side by side' }, { value: 'ghost', label: 'Ghost' }],
   });
   const slider = createSlider({
-    label: 'Ghost opacity', min: 0, max: 100, step: 5, value: o.ghost * 100, steppers: false,
+    label: 'B over A', min: 0, max: 100, step: 5, value: o.ghost * 100, steppers: false,
     format: (v) => `${v}%`, valuetext: (v) => `${v} percent`, onInput: (v) => o.onGhost(v / 100), onCommit: () => {},
   });
   slider.el.hidden = o.mode !== 'ghost';

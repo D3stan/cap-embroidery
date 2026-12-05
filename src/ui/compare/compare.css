@@ -15,14 +15,13 @@
 }
 .cmplab--a { left: var(--sp-3); }
 .cmplab--b { right: var(--sp-3); }
-.cmplabs[data-stack] .cmplab--b { right: auto; left: var(--sp-3); top: calc(50% + var(--sp-2)); } /* side by side stacks A over B in portrait */
+.cmplabs[data-mode='side'][data-stack] .cmplab--b { right: auto; left: var(--sp-3); top: calc(50% + var(--sp-2)); } /* side by side stacks A over B in portrait */
 .cmplab__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmplab__edit { display: none; font-style: normal; font-weight: var(--fw-regular); color: var(--text-2); }
 .cmplab[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--accent), var(--shadow-1); }
 .cmplab[aria-pressed='true'] .cmplab__edit { display: inline; }
-.cmplab--ghost { display: none; pointer-events: none; padding: 0 14px; cursor: default; margin: 0; left: 50%; translate: -50% 0; }
+.cmplab--ghost { display: none; pointer-events: none; padding: 0 14px; cursor: default; margin: 0; left: 50%; top: 104px; translate: -50% 0; }
 .cmplabs[data-mode='ghost'] .cmplab--ghost { display: inline-flex; }
-.cmplabs[data-mode='ghost'] .cmplab:not(.cmplab--ghost) { display: none; }
 
 .cmpdiv { position: absolute; inset: 0; z-index: var(--z-overlay); pointer-events: none; }
 .cmpdiv__line { position: absolute; top: 0; bottom: 0; left: calc(var(--split) * 100%); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); }

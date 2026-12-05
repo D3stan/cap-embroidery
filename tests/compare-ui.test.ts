@@ -10,7 +10,7 @@ function setup() {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
   document.body.innerHTML = '';
   const engine = stubEngine();
-  const slot = { set: vi.fn(), get: vi.fn(() => ({})), setLogo: vi.fn(), setCustomFont: vi.fn(async () => {}), onReport: vi.fn(), onStatus: vi.fn(), drawFlat: vi.fn(), inkSize: vi.fn(), onChange: vi.fn() };
+  const slot = { set: vi.fn(), get: vi.fn(() => engine.get()), setLogo: vi.fn(), setCustomFont: vi.fn(async () => {}), onReport: vi.fn(), onStatus: vi.fn(), drawFlat: vi.fn(), inkSize: vi.fn(), onChange: vi.fn() };
   (engine.compare.start as ReturnType<typeof vi.fn>).mockResolvedValue(slot);
   const ctx = createUI(document.body).mount(engine, stubApp());
   return { ctx, engine, slot };
@@ -46,8 +46,8 @@ describe('compare session', () => {
     ctx.cmd.emit('compare', 'x');
     await tick();
     ctx.slots.stage.querySelector<HTMLElement>('.cmplab--a')!.click();
-    expect(ctx.store.get().compare).toMatchObject({ editing: 'a', split: 1 });
-    expect(engine.compare.setSplit).toHaveBeenLastCalledWith(1);
+    expect(ctx.store.get().compare).toMatchObject({ editing: 'a', split: 0.85 });
+    expect(engine.compare.setSplit).toHaveBeenLastCalledWith(0.85);
     ctx.design().set({ capH: 5 });
     expect(slot.set).not.toHaveBeenCalled();
   });
@@ -59,6 +59,28 @@ describe('compare session', () => {
     await tick();
     expect(engine.compare.start).not.toHaveBeenCalled();
     expect(ctx.store.get().compare).toBeNull();
+  });
+
+  it('a start that throws after the UI was added is fully torn down', async () => {
+    const { ctx, engine } = setup();
+    (engine.compare.setSplit as ReturnType<typeof vi.fn>).mockImplementationOnce(() => { throw new Error('late'); });
+    ctx.cmd.emit('compare', 'x');
+    await tick();
+    expect(ctx.store.get().compare).toBeNull();
+    expect(ctx.slots.stage.querySelector('.cmpdiv, .cmplabs')).toBeNull();
+    expect(engine.compare.stop).toHaveBeenCalled();
+    ctx.design().set({ capH: 3 });
+    expect(engine.set).toHaveBeenCalledWith({ capH: 3 });
+  });
+
+  it('a label tap in ghost mode shows that side', async () => {
+    const { ctx, engine } = setup();
+    ctx.cmd.emit('compare', 'x');
+    await tick();
+    ctx.slots.compareStrip.querySelector<HTMLElement>('[data-value="ghost"]')!.click();
+    ctx.slots.stage.querySelector<HTMLElement>('.cmplab--a')!.click();
+    expect(engine.compare.setGhost).toHaveBeenLastCalledWith(0);
+    expect(ctx.store.get().compare).toMatchObject({ editing: 'a', ghost: 0 });
   });
 
   it('a failed start leaves A as the target', async () => {
