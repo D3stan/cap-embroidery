@@ -1,6 +1,8 @@
 import './sheet.css';
 import { h } from '../dom';
 import { icon } from '../icons';
+import { rehome } from './toast';
+import { closePopoverWithin } from './popover';
 
 export interface SheetOpts { title: string; body: Node; opener: HTMLElement; width?: 480 | 640; onClose?(): void }
 
@@ -14,7 +16,7 @@ function trackKeyboard(): () => void {
   const vv = window.visualViewport;
   if (!vv) return () => {};
   const root = document.documentElement.style;
-  const upd = () => root.setProperty('--kb-inset', `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`);
+  const upd = () => !(vv.scale > 1.01) && root.setProperty('--kb-inset', `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`);
   vv.addEventListener('resize', upd);
   vv.addEventListener('scroll', upd);
   upd();
@@ -49,7 +51,9 @@ export function openSheet(o: SheetOpts): { close(): void } {
     setTimeout(() => {
       open--;
       stopKb();
+      closePopoverWithin(dlg);
       if (dlg.open) dlg.close();
+      rehome(); // the toast host may live in this dialog
       dlg.remove();
       if (o.opener.isConnected) o.opener.focus(); // explicit; browser restore is unreliable on iOS
       o.onClose?.();
@@ -57,11 +61,14 @@ export function openSheet(o: SheetOpts): { close(): void } {
   }
 
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); }); // Esc, Android back
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); }); // only the ::backdrop targets the bare dialog
+  dlg.addEventListener('close', () => close()); // native closes (Android back / CloseWatcher); `closing` makes ours a no-op
+  let downOnBackdrop = false; // a drag that starts inside and ends on the backdrop must not dismiss
+  dlg.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === dlg; });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg && downOnBackdrop) close(); }); // only the ::backdrop targets the bare dialog
   dlg.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key === 'Escape') { if (!e.defaultPrevented) { e.preventDefault(); close(); } return; }
     if (e.key !== 'Tab') return;
-    const f = [...dlg.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => n.tabIndex >= 0 && !(n as HTMLButtonElement).disabled && !n.closest('[hidden],[inert]'));
+    const f = [...dlg.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => n.tabIndex >= 0 && !(n as HTMLButtonElement).disabled && (n.checkVisibility?.() ?? true));
     if (!f.length) return;
     const i = f.indexOf(document.activeElement as HTMLElement); // title is tabindex -1, so i = -1 there
     if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0]!.focus(); }

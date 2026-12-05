@@ -8,7 +8,14 @@ const EXIT_MS = 100;
 const GAP = 6;
 let cur: { trigger: HTMLElement; close(refocus?: boolean): void } | null = null;
 
-/** Menu popover anchored to `trigger`. `checked` defined makes the item a `menuitemradio`. Returns `{ close }`. */
+let uid = 0;
+
+/** Close the open popover if its trigger lives inside `root` (a closing sheet). */
+export function closePopoverWithin(root: Element): void {
+  if (cur && root.contains(cur.trigger)) cur.close(false);
+}
+
+/** Menu popover anchored to `trigger`; callers set `aria-haspopup="menu"` on the trigger markup. `checked` defined makes the item a `menuitemradio`. Returns `{ close }`. */
 export function openPopover(trigger: HTMLElement, items: MenuItem[]): { close(): void } {
   const prev = cur;
   prev?.close(false);
@@ -23,7 +30,8 @@ export function openPopover(trigger: HTMLElement, items: MenuItem[]): { close():
     if (it.checked) b.firstElementChild!.innerHTML = icon('check', 18);
     return b;
   });
-  const menu = h('div', { class: 'menu', role: 'menu' }, btns);
+  trigger.id ||= `menu-trigger-${++uid}`;
+  const menu = h('div', { class: 'menu', role: 'menu', 'aria-labelledby': trigger.id }, btns);
   const parent = trigger.closest('dialog') ?? document.body; // inside a modal dialog, outside it would be inert
   parent.append(menu);
 
@@ -37,7 +45,6 @@ export function openPopover(trigger: HTMLElement, items: MenuItem[]): { close():
   menu.style.top = `${below ? r.bottom + GAP : r.top - GAP - mh}px`;
   menu.style.transformOrigin = `${Math.min(Math.max(r.left + r.width / 2 - left, 0), w)}px ${below ? '0' : '100%'}`;
 
-  trigger.setAttribute('aria-haspopup', 'menu');
   trigger.setAttribute('aria-expanded', 'true');
 
   let done = false;
@@ -46,7 +53,7 @@ export function openPopover(trigger: HTMLElement, items: MenuItem[]): { close():
   const onKey = (e: KeyboardEvent) => {
     const i = btns.indexOf(document.activeElement as HTMLButtonElement);
     const k = e.key;
-    if (k === 'Escape') close(true);
+    if (k === 'Escape') { e.stopPropagation(); close(true); } // a menu inside a sheet must not close the sheet
     else if (k === 'Tab') close(true);
     else if (k === 'ArrowDown') focusAt(i + 1);
     else if (k === 'ArrowUp') focusAt(i < 0 ? -1 : i - 1);

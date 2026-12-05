@@ -35,6 +35,7 @@
   .sheet__in { padding-bottom: var(--sp-4); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sheet, .sheet[data-open] { transform: none; opacity: 0; transition: opacity var(--dur-fast) linear; }
+  .sheet, .sheet[data-open] { transform: none; opacity: 0; transition: opacity var(--dur-fast) linear; transition-duration: 150ms !important; }
   .sheet[data-open] { opacity: 1; }
+  .sheet::backdrop { transition-duration: 150ms !important; }
 }

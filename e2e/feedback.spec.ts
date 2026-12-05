@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 // dev/feedback.html is not part of the production build, so serve the repo with a vite dev server instead of `preview`.
 const test = base.extend<object, { devUrl: string }>({
   devUrl: [async ({}, use) => {
-    const server: ViteDevServer = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1' } });
+    const server: ViteDevServer = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1', watch: null } });
     await server.listen();
     await use(`http://127.0.0.1:${(server.httpServer!.address() as AddressInfo).port}/dev/feedback.html`);
     await server.close();
@@ -13,7 +13,7 @@ const test = base.extend<object, { devUrl: string }>({
 });
 
 const settle = (page: Page) => page.waitForTimeout(450); // longest enter transition is 280 ms
-const shot = (page: Page, name: string, project: string) => page.screenshot({ path: `shots/u5-${name}-${project}.png` });
+const shot = (page: Page, name: string, project: string) => page.screenshot({ path: `shots/feedback-${name}-${project}.png` });
 const kbInset = (page: Page) => page.evaluate(() => document.documentElement.style.getPropertyValue('--kb-inset'));
 
 test.beforeEach(async ({ page, devUrl }) => {
@@ -137,31 +137,64 @@ test('popover: menu roles, arrows, Escape returns focus, outside click', async (
 test('reduced motion: sheet, toast, menu fade only; skeleton and spinner calm down', async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const prop = (sel: string) => page.locator(sel).evaluate((e) => getComputedStyle(e).transitionProperty);
+  const dur = (sel: string) => page.locator(sel).evaluate((e) => getComputedStyle(e).transitionDuration);
   await page.locator('#b-sheet').click();
   await settle(page);
   expect(await prop('dialog.sheet')).toBe('opacity');
+  expect(await dur('dialog.sheet')).toBe('0.15s');
   expect(await page.locator('dialog.sheet').evaluate((e) => getComputedStyle(e).transform)).toBe('none');
   await page.keyboard.press('Escape');
   await page.locator('#b-toast').click();
   await settle(page);
   expect(await prop('.toast')).toBe('opacity');
+  expect(await dur('.toast')).toBe('0.15s');
   await page.locator('#b-menu').click();
   await settle(page);
   expect(await prop('.menu')).toBe('opacity');
+  expect(await dur('.menu')).toBe('0.15s');
   expect(await page.locator('.spinner').evaluate((e) => getComputedStyle(e).animationName)).toBe('spinner-pulse');
   expect(await page.locator('.skeleton').evaluate((e) => getComputedStyle(e, '::after').display)).toBe('none');
   await shot(page, 'reduced', info.project.name);
 });
 
-test('toast shown while a sheet is open renders above it', async ({ page }, info) => {
+test('toast inside an open sheet is clickable and survives the sheet closing', async ({ page }, info) => {
   await page.locator('#b-sheet').click();
   await settle(page);
   await page.locator('#sheet-toast').click();
   const t = page.locator('.toast');
   await expect(t).toHaveAttribute('data-open', '');
   await settle(page);
-  // top layer: later than the modal dialog, so it paints above the scrim
-  await expect(page.locator('.toast-host')).toHaveJSProperty('popover', 'manual');
-  expect(await page.locator('.toast-host').evaluate((e) => e.matches(':popover-open'))).toBe(true);
   await shot(page, 'layers', info.project.name);
+  await page.locator('.toast__btn').click(); // would be inert if the host were outside the modal
+  await expect(page.locator('#log')).toHaveText('toast-undo');
+  await page.locator('#sheet-toast').click();
+  await page.locator('.sheet__close').click();
+  await expect(page.locator('dialog.sheet')).toHaveCount(0);
+  await expect(page.locator('.toast')).toBeVisible();
+  expect(await page.locator('.toast-host').evaluate((e) => e.parentElement === document.body)).toBe(true);
+});
+
+test('Escape in a menu inside a sheet closes only the menu', async ({ page }) => {
+  await page.locator('#b-sheet').click();
+  await settle(page);
+  await page.locator('#sheet-menu').click();
+  await expect(page.locator('.menu')).toHaveAttribute('data-open', '');
+  await expect(page.locator('.menu')).toHaveAttribute('aria-labelledby', 'sheet-menu');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.menu')).toHaveCount(0);
+  await expect(page.locator('dialog.sheet')).toHaveCount(1);
+  await expect(page.locator('#sheet-menu')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.sheet')).toHaveCount(0);
+});
+
+test('backdrop: a drag that starts inside the sheet and ends outside does not close it', async ({ page }) => {
+  await page.locator('#b-sheet').click();
+  await settle(page);
+  const b = (await page.locator('.sheet__title').boundingBox())!;
+  await page.mouse.move(b.x + 4, b.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(4, 4);
+  await page.mouse.up();
+  await expect(page.locator('dialog.sheet')).toHaveCount(1);
 });

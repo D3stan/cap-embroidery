@@ -18,7 +18,7 @@ $('b-alert').onclick = () => toast.show({ msg: 'The 3D view stopped. Reload to g
 $('b-sheet').onclick = (e) => {
   const input = h('input', { type: 'text', id: 'name', 'aria-label': 'Design name', placeholder: 'Design name', style: 'width:100%;height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-2)' });
   const lines = Array.from({ length: 12 }, (_, i) => h('p', null, `Row ${i + 1}`));
-  sheet.open({ title: 'Rename design', body: h('div', null, input, h('button', { class: 'btn', id: 'sheet-toast', type: 'button', onclick: () => toast.show({ msg: 'Copied' }) }, 'Toast'), lines), opener: e.currentTarget as HTMLElement, onClose: () => log('sheet closed') });
+  sheet.open({ title: 'Rename design', body: h('div', null, input, h('button', { class: 'btn', id: 'sheet-toast', type: 'button', onclick: () => toast.show({ msg: 'Copied', action: { label: 'Undo', run: () => log('toast-undo') } }) }, 'Toast'), h('button', { class: 'btn', id: 'sheet-menu', type: 'button', 'aria-haspopup': 'menu', onclick: (ev: Event) => popover.open(ev.currentTarget as HTMLElement, [{ label: 'One', run: () => log('one') }, { label: 'Two', run: () => log('two') }]) }, 'Menu'), lines), opener: e.currentTarget as HTMLElement, onClose: () => log('sheet closed') });
 };
 $('b-menu').onclick = (e) => popover.open(e.currentTarget as HTMLElement, [
   { label: 'Save', hint: 'Ctrl S', run: () => log('save') },

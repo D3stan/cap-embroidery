@@ -1,5 +1,5 @@
 .toast-host {
-  position: fixed; inset: auto 0 calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px) 0;
+  position: fixed; inset: auto var(--toast-r, 0) calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px) var(--toast-l, 0); /* the shell can set --toast-l/-r to centre on the stage */
   width: auto; height: auto; margin: 0; padding: 0 var(--sp-4); border: 0; overflow: visible;
   background: none; color: inherit; z-index: var(--z-toast);
   display: flex; justify-content: center; pointer-events: none;
@@ -26,5 +26,5 @@
 .toast :focus-visible { outline-color: var(--inverse-accent); }
 @media (min-width: 768px) { .toast-host { bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) {
-  .toast, .toast[data-open] { transform: none; transition: opacity var(--dur-fast) linear; }
+  .toast, .toast[data-open] { transform: none; transition: opacity var(--dur-fast) linear; transition-duration: 150ms !important; }
 }

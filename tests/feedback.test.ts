@@ -114,6 +114,10 @@ describe('sheet', () => {
     a.dlg.querySelector('#a')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     vi.advanceTimersByTime(250);
     expect(document.querySelector('dialog')).not.toBeNull();
+    a.dlg.dispatchEvent(new MouseEvent('click', { bubbles: true })); // no pointerdown on the backdrop: a drag ending here
+    vi.advanceTimersByTime(250);
+    expect(document.querySelector('dialog')).not.toBeNull();
+    a.dlg.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     a.dlg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     vi.advanceTimersByTime(250);
     expect(document.querySelector('dialog')).toBeNull();
@@ -155,6 +159,44 @@ describe('sheet', () => {
     expect(document.documentElement.style.getPropertyValue('--kb-inset')).toBe('');
     vi.unstubAllGlobals();
     Object.defineProperty(window, 'visualViewport', { value: undefined, configurable: true });
+  });
+});
+
+describe('review fixes', () => {
+  it('Escape in a menu inside a sheet closes only the menu', () => {
+    const { dlg } = (() => { const o = opener(); openSheet({ title: 'S', body: document.createElement('div'), opener: o }); return { dlg: document.querySelector('dialog')! }; })();
+    openPopover(dlg.querySelector<HTMLElement>('.sheet__close')!, [{ label: 'A', run() {} }]);
+    key(dlg.querySelector('.menu')!, 'Escape');
+    vi.advanceTimersByTime(300);
+    expect(document.querySelector('.menu')).toBeNull();
+    expect(document.querySelector('dialog')).not.toBeNull();
+  });
+  it('native close of the dialog cleans up and returns focus', () => {
+    const o = opener(); const onClose = vi.fn();
+    openSheet({ title: 'S', body: document.createElement('div'), opener: o, onClose });
+    document.querySelector('dialog')!.dispatchEvent(new Event('close'));
+    vi.advanceTimersByTime(250);
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(o);
+  });
+  it('toast host moves into the open modal and back to body when it closes', () => {
+    const o = opener(); openSheet({ title: 'S', body: document.createElement('div'), opener: o });
+    toast.show({ msg: 'x' });
+    expect(document.querySelector('dialog .toast-host')).not.toBeNull();
+    key(document.querySelector('dialog')!, 'Escape');
+    vi.advanceTimersByTime(250);
+    expect(document.querySelector('.toast-host')!.parentElement).toBe(document.body);
+    expect(document.querySelector('.toast')).not.toBeNull();
+  });
+  it('dismissing a focused toast returns focus to what had it', () => {
+    const o = opener();
+    toast.show({ msg: 'x', action: { label: 'Undo', run() {} } });
+    const b = document.querySelector<HTMLElement>('.toast__btn')!;
+    b.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: o }));
+    b.focus();
+    toast.dismiss();
+    expect(document.activeElement).toBe(o);
   });
 });
 
