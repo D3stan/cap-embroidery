@@ -1,0 +1,20 @@
+.tt { display: flex; flex-direction: column; gap: var(--sp-4); }
+.tt__group { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.tt__label { font-size: var(--fs-small); font-weight: var(--fw-semibold); color: var(--text-2); }
+.tt__field { position: relative; }
+.tt__input {
+  display: block; width: 100%; height: 48px; padding: 0 56px 0 14px; border: 0; border-radius: var(--r-sm); background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong); font-size: var(--fs-input); color: var(--text); outline: none; user-select: text; -webkit-user-select: text;
+}
+.tt__input:focus { box-shadow: inset 0 0 0 2px var(--focus); }
+.tt__count { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: var(--fs-caption); color: var(--text-2); font-variant-numeric: tabular-nums; pointer-events: none; }
+.tt__hint { margin: 0; font-size: var(--fs-small); color: var(--text-2); }
+.tt__field + .tt__hint { margin-top: calc(-1 * var(--sp-1)); }
+.tt__rest { display: flex; flex-direction: column; gap: var(--sp-4); }
+.tt__more { display: flex; flex-direction: column; gap: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+@media (max-width: 767.98px) {
+  /* keyboard open (04-ui 4): only the field + quick picks, pinned to the bottom of --vvh */
+  .shell[data-kb='open'] .tt { gap: var(--sp-3); padding-top: var(--sp-3); }
+  .shell[data-kb='open'] .tt__rest, .shell[data-kb='open'] .tt__hint { display: none; }
+}
+@media (min-width: 768px) { .tt__chips .chips { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; } }
