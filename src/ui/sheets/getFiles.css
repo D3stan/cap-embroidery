@@ -34,3 +34,8 @@
 .gf__more[open] summary .gf__i { transform: rotate(180deg); }
 .gf__status > span:not(.gf__i):not(.gf__acts) { flex: 1; min-width: 0; }
 .gf__acts { padding-left: 32px; }
+.gf__lab { display: grid; grid-template-columns: 24px 1fr auto; gap: 12px; align-items: center; min-height: 56px; }
+.gf__row { grid-template-columns: 1fr auto; }
+.gf__pair--one { grid-template-columns: 1fr; }
+.gf__status:focus { outline: none; }
+.gf [hidden] { display: none !important; }

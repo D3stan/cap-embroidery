@@ -44,8 +44,9 @@ describe('Get files', () => {
     const ctx = setup();
     ctx.cmd.emit('get-files');
     await flush();
-    const btns = [...document.querySelectorAll('.gf__btn')].map((b) => b.textContent);
-    expect(btns).toEqual(['Download .zip', 'Copy message']);
+    const vis = [...document.querySelectorAll<HTMLElement>('.gf__btn')].filter((b) => !b.hidden);
+    expect(vis.map((b) => b.textContent)).toEqual(['Download .zip', 'Copy message']);
+    expect(vis[0]!.classList.contains('gf__btn--primary')).toBe(true);
   });
 
   it('calls navigator.share synchronously inside the tap, with the prebuilt files', async () => {
@@ -78,6 +79,43 @@ describe('Get files', () => {
     cb.dispatchEvent(new Event('change'));
     document.querySelector<HTMLElement>('.gf__btn--primary')!.click();
     expect((share.mock.calls[0] as unknown as [{ files: File[] }])[0].files.map((f) => f.name)).toEqual(['a-artwork.svg', 'a-spec.md', 'a-mockup.png']);
+  });
+
+  it('keeps focus on the checkbox and the details open across updates', async () => {
+    setup().cmd.emit('get-files');
+    const details = document.querySelector<HTMLDetailsElement>('.gf__more')!;
+    details.open = true;
+    const cb = document.querySelectorAll<HTMLInputElement>('.gf__cb')[0]!;
+    cb.focus();
+    await flush(); // bundle resolves
+    cb.checked = false;
+    cb.dispatchEvent(new Event('change'));
+    expect(document.activeElement).toBe(cb);
+    expect(details.open).toBe(true);
+    expect(document.querySelectorAll('.gf__cb')[0]).toBe(cb);
+  });
+
+  it('names the zip after the main file even when the SVG is unticked', async () => {
+    let name = '';
+    const create = URL.createObjectURL;
+    URL.createObjectURL = () => 'blob:x';
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { name = this.download; });
+    setup().cmd.emit('get-files');
+    await flush();
+    const cb = document.querySelectorAll<HTMLInputElement>('.gf__cb')[0]!;
+    cb.checked = false;
+    cb.dispatchEvent(new Event('change'));
+    [...document.querySelectorAll<HTMLElement>('.gf__btn')].find((b) => b.textContent === 'Download .zip')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    URL.createObjectURL = create;
+    expect(name).toBe('a.zip');
+  });
+
+  it('keeps Copy message enabled while the bundle is building', () => {
+    setup().cmd.emit('get-files'); // no flush: still building
+    const copy = [...document.querySelectorAll<HTMLElement>('.gf__btn')].find((b) => b.textContent === 'Copy message')!;
+    expect(copy.getAttribute('aria-disabled')).toBe('false');
+    expect(document.querySelector<HTMLElement>('.gf__tip')!.hidden).toBe(true);
   });
 
   it('About lists the credits and the repo link', () => {

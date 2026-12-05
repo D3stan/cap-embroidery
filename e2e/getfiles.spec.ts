@@ -3,6 +3,7 @@ import { unzipSync } from 'fflate';
 import { test, expect } from '@playwright/test';
 
 test('Get files: download the zip with 4-5 files', async ({ page }, info) => {
+  test.setTimeout(90_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?next');
@@ -14,6 +15,7 @@ test('Get files: download the zip with 4-5 files', async ({ page }, info) => {
   await expect(dlg.getByText('Getting your files ready…')).toBeHidden({ timeout: 30_000 });
   await expect(zipBtn).toHaveAttribute('aria-disabled', 'false');
   await expect(dlg.getByText('Main file')).toBeVisible();
+  await expect(dlg.getByText('Checking…')).toBeHidden({ timeout: 30_000 }); // a late check result updates the open sheet
   await page.waitForTimeout(400); // sheet transition
   await page.screenshot({ path: `shots/getfiles-sheet-${info.project.name}.png` });
 
