@@ -25,6 +25,19 @@ jobs:
         run: npm run test
       - name: Build
         run: npm run build
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: E2E
+        run: npm run e2e
+      - name: Upload e2e artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-results
+          retention-days: 7
+          path: |
+            test-results/
+            shots/
       - name: Guard - forbidden words in content
         shell: bash
         run: |
