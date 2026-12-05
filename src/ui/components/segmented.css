@@ -1,0 +1,35 @@
+.segmented {
+  --seg-gap: 2px;
+  position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr);
+  min-height: var(--tap); background: var(--surface-2); border-radius: var(--r-sm); isolation: isolate;
+}
+.segmented[data-glass='true'] { background: none; border-radius: var(--r-pill); }
+/* 36 px visual pill, 44 px hit: options stay 44 tall, the glass is painted 4 px in */
+.segmented[data-glass='true']::before {
+  content: ''; position: absolute; inset: 4px 0; z-index: -1; border-radius: var(--r-pill); background: var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); box-shadow: var(--shadow-1);
+}
+.segmented[data-glass='true'] .segmented__ind { top: 6px; bottom: 6px; left: 2px; width: calc((100% - 4px) / var(--n)); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .segmented[data-glass='true']::before { background: var(--surface); } }
+@media (prefers-reduced-transparency: reduce) { .segmented[data-glass='true']::before { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+html[data-lowend] .segmented[data-glass='true']::before { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.segmented__ind {
+  position: absolute; z-index: -1; top: var(--seg-gap); bottom: var(--seg-gap); left: var(--seg-gap);
+  width: calc((100% - 2 * var(--seg-gap)) / var(--n));
+  background: var(--surface); border-radius: calc(var(--r-sm) - 2px); box-shadow: var(--shadow-1);
+  transform: translateX(calc(var(--i) * 100%));
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.segmented[data-glass='true'] .segmented__ind { border-radius: var(--r-pill); }
+.segmented__opt {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--tap); min-height: var(--tap); padding: 0 var(--sp-3);
+  background: none; border: 0; border-radius: inherit; cursor: pointer; white-space: nowrap;
+  font: var(--fw-semibold) var(--fs-small) / 1 var(--font-ui); color: var(--text-2);
+  transition: color var(--dur-fast) ease, transform var(--dur-press) var(--ease-out);
+}
+.segmented[data-glass='true'] .segmented__opt { color: var(--text); }
+.segmented__opt[aria-checked='true'] { color: var(--text); }
+.segmented__opt:active { transform: scale(0.97); }
+.segmented__icon { display: grid; }
+@media (hover: hover) and (pointer: fine) { .segmented__opt[aria-checked='false']:hover { color: var(--text); } }
+@media (prefers-reduced-motion: reduce) { .segmented__ind { transition: none; } }
