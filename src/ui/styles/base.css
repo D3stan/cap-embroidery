@@ -28,3 +28,12 @@ button, [role='button'], [role='tab'], [role='switch'], summary {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
 }
+/* forced colours strip backgrounds and shadows: keep thread colours, selection marks and borders visible with system colours */
+@media (forced-colors: active) {
+  .swatches__dot { forced-color-adjust: none; border: 1px solid CanvasText; }
+  .swatches__sw[aria-checked='true'] .swatches__dot { outline: 3px solid Highlight; outline-offset: 2px; }
+  .tab[aria-selected='true']::before { forced-color-adjust: none; background: Highlight; }
+  .segmented__ind { border: 2px solid Highlight; }
+  .chips__chip > span { border: 1px solid ButtonText; }
+  .chips__chip[aria-checked='true'] > span { border: 3px solid Highlight; }
+}
