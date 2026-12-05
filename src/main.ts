@@ -6,6 +6,7 @@ import { saveDesign } from './storage';
 
 async function main() {
   const next = new URLSearchParams(location.search).has('next'); // new UI, until it replaces the legacy one
+  const uiModule = next ? import('./ui/index') : import('./ui/ui'); // start the download now, in parallel with storage
   const saved = await loadSaved('current');
   const plan = startupPlan(location.hash, saved?.state ?? null);
   if (plan.saveCurrentAsUnsaved && saved) {
@@ -19,11 +20,11 @@ async function main() {
   if (next) {
     const root = document.getElementById('app')!;
     root.replaceChildren();
-    const ui = (await import('./ui/index')).createUI(root);
+    const ui = (await uiModule as typeof import('./ui/index')).createUI(root);
     view = ui.view;
     mount = (e, a) => void ui.mount(e, a);
   } else {
-    const { mountUI } = await import('./ui/ui');
+    const { mountUI } = await uiModule as typeof import('./ui/ui');
     view = document.getElementById('view')!;
     flat = document.getElementById('flat')!;
     mount = (e, a) => mountUI(document.getElementById('controls')!, e, a);
