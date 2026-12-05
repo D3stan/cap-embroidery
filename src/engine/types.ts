@@ -90,3 +90,28 @@ export interface Engine {
   onError(cb: (msg: string) => void): void;
   exports: ExportsApi;
 }
+
+export interface DesignSummary {
+  id: string;
+  name: string;
+  savedAt: number;
+}
+
+/** App-level actions main.ts implements for the UI (uploads, saved designs, sharing). All reject with readable messages. */
+export interface AppApi {
+  uploadLogo(file: File): Promise<string[]>; // resolves with warnings
+  removeLogo(): void;
+  uploadFont(file: File): Promise<string[]>; // resolves with notes (e.g. variable font)
+  removeFont(): void;
+  hasLogo(): boolean;
+  customFontName(): string | null;
+  listDesigns(): Promise<DesignSummary[]>;
+  saveDesign(name: string): Promise<void>; // same name overwrites; UI confirms first
+  loadDesign(id: string): Promise<string[]>; // resolves with restore warnings
+  deleteDesign(id: string): Promise<void>;
+  exportDesign(): Promise<void>; // downloads the current design as <name>.cap.json
+  exportAllDesigns(): Promise<void>; // downloads a backup
+  importDesigns(file: File): Promise<DesignSummary[]>; // a single design is also opened
+  shareLink(): string; // current URL with hash (no uploads)
+  onDesignsChanged(cb: () => void): void;
+}
