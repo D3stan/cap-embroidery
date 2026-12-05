@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { planJobs } from '../src/engine/controller';
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { createEngine, planJobs } from '../src/engine/controller';
 import { DEFAULTS } from '../src/state';
 
 const J = (patch: Partial<typeof DEFAULTS>, force = {}) => planJobs(DEFAULTS, { ...DEFAULTS, ...patch }, force);
@@ -23,5 +24,23 @@ describe('planJobs', () => {
       expect(J(p)).toMatchObject({ layout: true, colors: true, geometry: true, stitch: true });
     expect(J({}, { logo: true }).layout).toBe(true);
     expect(J({}, { font: true }).layout).toBe(true);
+  });
+});
+
+describe('engine contract', () => {
+  it('reports status at once, ends in failed without WebGL, and exposes view/ink/stubs', async () => {
+    const engine = await createEngine(document.createElement('div'), DEFAULTS);
+    const seen: string[] = [];
+    engine.onStatus((s) => seen.push(`${s.scene}/${s.checking}`));
+    expect(seen[0]).toBe('loading/false');
+    await vi.waitFor(() => expect(seen.at(-1)).toMatch(/^failed/));
+    expect(engine.getView()).toBe('left');
+    engine.setView('front');
+    expect(engine.getView()).toBe('front');
+    expect(engine.inkSize()).toEqual({ w: 0, h: 0 });
+    expect(() => engine.compare.setSplit(0.5)).toThrow('not implemented (E2)');
+    await expect(engine.compare.start({ state: DEFAULTS, logo: null, font: null })).rejects.toThrow('E2');
+    await expect(engine.exports.thumbnail()).rejects.toThrow('not implemented (E1b)');
+    expect(() => engine.exports.specText()).toThrow('E1b');
   });
 });

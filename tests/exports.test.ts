@@ -56,7 +56,7 @@ describe('pngSize', () => {
 });
 
 describe('specMd', () => {
-  const base = { state: s, layout: L, report: { findings: [{ level: 'WARN' as const, msg: 'thin' }], inkW: 28, inkH: 9, pass: true },
+  const base = { state: s, layout: L, report: { findings: [{ level: 'WARN' as const, code: 'thin-joins' as const, part: 'text' as const, msg: 'thin' }], inkW: 28, inkH: 9, pass: true },
     placementMM: 42.4, fontLabel: 'Montserrat', fontLicence: 'SIL OFL 1.1', custom: false };
   it('has all fields', () => {
     const m = specMd(base);

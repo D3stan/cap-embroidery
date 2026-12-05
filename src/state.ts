@@ -8,7 +8,7 @@ export const DEFAULTS: DesignState = {
   fontId: 'charis',
   weight: 700,
   italic: true,
-  capH: 8.6,
+  capH: 7.8,
   tracking: 0.06,
   logoSize: 5,
   curve: 3.3,

@@ -1,14 +1,15 @@
 import { loadCustomFontFile } from './engine/customFont';
 import type { EngineX } from './engine/controller';
 import { loadLogoFile } from './engine/logo';
-import type { AppApi, CustomFont, DesignState, DesignSummary, LogoAsset } from './engine/types';
+import type { AppApi, CustomFont, DesignState, DesignSummary, FontBlob, LogoAsset, LogoBlob } from './engine/types';
 import { toHash } from './state';
 import * as store from './storage';
-import type { FontBlob, LogoBlob } from './storage';
 
 export interface RestoredLogo { asset: LogoAsset; blob: LogoBlob }
 export interface RestoredFont { font: CustomFont; blob: FontBlob }
 export interface Restored { state: DesignState; logo?: RestoredLogo; font?: RestoredFont; warnings: string[] }
+
+const nope = (): never => { throw new Error('not implemented (E1b)'); };
 
 let configured = false;
 /** Wires storage validators (stored bytes are re-validated on every load). Idempotent. */
@@ -77,7 +78,21 @@ export function createApp(engine: EngineX, init: { logo?: LogoBlob; font?: FontB
     hasLogo: () => !!logoBlob,
     customFontName: () => fontBlob?.name ?? null,
     listDesigns: (): Promise<DesignSummary[]> => store.listDesigns(),
-    async saveDesign(name) { await store.saveDesign(name, engine.get(), logoBlob, fontBlob); designsChanged(); },
+    async saveDesign(name, opts) {
+      if (opts?.id) throw new Error('not implemented (E1b)');
+      const id = await store.saveDesign(name, engine.get(), logoBlob, fontBlob);
+      designsChanged();
+      return id;
+    },
+    renameDesign: async () => nope(),
+    duplicateDesign: async () => nope(),
+    readDesign: async () => nope(),
+    storageStatus: nope,
+    parseLogo: async () => nope(),
+    parseFont: async () => nope(),
+    currentAssets: nope,
+    restoreAssets: async () => nope(),
+    exportDesignFile: async () => nope(),
     async loadDesign(id) {
       const r = await loadSaved(id);
       if (!r) throw new Error("That design couldn't be found.");
