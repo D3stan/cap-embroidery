@@ -1,0 +1,46 @@
+/* Compare session: strip, labels, wipe divider (04-ui U14). Only transform/opacity animate. */
+.cmpstrip { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); min-width: 0; }
+.cmpstrip .segmented, .cmpstrip .slider { width: 100%; max-width: 420px; justify-self: center; }
+.cmpstrip .slider[hidden] { display: none; }
+@media (min-width: 768px) {
+  .shell .compare-strip { align-self: end; margin: 0 0 var(--sp-3); } /* bottom centre: the top of the stage holds the view pills and the A/B labels */
+  .cmpstrip { background: var(--glass); border-radius: var(--r-md); box-shadow: var(--shadow-1); -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); }
+}
+@media (min-width: 768px) and (prefers-reduced-transparency: reduce) { .cmpstrip { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+.cmplabs { position: absolute; inset: 0; z-index: var(--z-overlay); pointer-events: none; }
+.cmplab {
+  position: absolute; top: 56px; pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); max-width: 46%; padding: 0 12px; border: 0; border-radius: var(--r-pill);
+  background: var(--glass); color: var(--text); box-shadow: var(--shadow-1); font: var(--fw-semibold) var(--fs-small) / 1 var(--font-ui); cursor: pointer;
+}
+.cmplab--a { left: var(--sp-3); }
+.cmplab--b { right: var(--sp-3); }
+.cmplabs[data-stack] .cmplab--b { right: auto; left: var(--sp-3); top: calc(50% + var(--sp-2)); } /* side by side stacks A over B in portrait */
+.cmplab__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmplab__edit { display: none; font-style: normal; font-weight: var(--fw-regular); color: var(--text-2); }
+.cmplab[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--accent), var(--shadow-1); }
+.cmplab[aria-pressed='true'] .cmplab__edit { display: inline; }
+.cmplab--ghost { display: none; pointer-events: none; padding: 0 14px; cursor: default; margin: 0; left: 50%; translate: -50% 0; }
+.cmplabs[data-mode='ghost'] .cmplab--ghost { display: inline-flex; }
+.cmplabs[data-mode='ghost'] .cmplab:not(.cmplab--ghost) { display: none; }
+
+.cmpdiv { position: absolute; inset: 0; z-index: var(--z-overlay); pointer-events: none; }
+.cmpdiv__line { position: absolute; top: 0; bottom: 0; left: calc(var(--split) * 100%); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); }
+.cmpdiv__knob {
+  position: absolute; top: 50%; left: calc(var(--split) * 100%); width: var(--tap); height: var(--tap); margin: calc(var(--tap) / -2) 0 0 calc(var(--tap) / -2); border-radius: 50%;
+  pointer-events: auto; touch-action: none; cursor: ew-resize; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), var(--shadow-2);
+}
+.cmpdiv__knob::before, .cmpdiv__knob::after { content: ''; position: absolute; top: 50%; margin-top: -5px; border: 5px solid transparent; }
+.cmpdiv__knob::before { left: 6px; border-right-color: #333; }
+.cmpdiv__knob::after { right: 6px; border-left-color: #333; }
+.cmpdiv__knob:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.stage[data-mode='artwork'] .cmpdiv, .stage[data-mode='artwork'] .cmplabs { display: none; } /* U15 draws Artwork compare */
+.stage[data-cmp-mode='side'] .cmpdiv, .stage[data-cmp-mode='ghost'] .cmpdiv { display: none; }
+
+.cmplist .drow__more { display: none; }
+.cmplist .drow { grid-template-columns: minmax(0, 1fr); }
+.cmpsheet { display: grid; gap: var(--sp-3); }
+.cmpsheet__dup { min-height: var(--tap); border: 0; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-text); font: var(--fw-semibold) var(--fs-body) / 1 var(--font-ui); cursor: pointer; }
+.cmpsheet__h { margin: 0; font: var(--fw-semibold) var(--fs-small) / 1 var(--font-ui); color: var(--text-2); }
+.cmpsheet__empty { margin: 0; color: var(--text-2); font-size: var(--fs-small); }
+.cmpsheet__empty[hidden] { display: none; }
