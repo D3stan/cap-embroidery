@@ -2,6 +2,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clamp, DEFAULTS } from '../src/state';
+import { stubEngine } from './helpers';
 import * as store from '../src/storage';
 import { formatSaved } from '../src/ui/components/designRow';
 import { toast } from '../src/ui/components/toast';
@@ -37,7 +38,7 @@ function setup(status: 'ok' | 'blocked' | 'quota' = 'ok') {
     exportAllDesigns: vi.fn(), importDesigns: vi.fn(), onDesignsChanged: (f: () => void) => void changed.push(f),
   };
   const ctx = {
-    app, engine: { get: () => state }, store: createStore(), slots: { topbar: $('#top') },
+    app, engine: stubEngine({ state }), store: createStore(), slots: { topbar: $('#top') },
     cmd: { on: (c: Cmd, f: (a?: unknown) => void) => void on.set(c, f), emit },
   } as unknown as Ctx;
   mountTopbar(ctx);

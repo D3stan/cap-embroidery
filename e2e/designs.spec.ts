@@ -135,6 +135,7 @@ test('export, import, reload keeps the open design', async ({ page }, info) => {
   expect(json.designs).toHaveLength(1);
 
   // delete it, then import the file: a single design opens, sheet closes
+  await expect(page.getByRole('menu')).toHaveCount(0); // the export menu is still fading
   await page.locator('.drow__more').click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   await expect(page.locator('.drow')).toHaveCount(0);
