@@ -14,8 +14,8 @@ const MAX_NAME = 80;
 const MAX_DESIGNS = 500;
 
 export type { FontBlob, LogoBlob };
-interface DesignRecord { v: 1; id: string; name: string; savedAt: number; state: DesignState; logo?: LogoBlob; font?: FontBlob }
-export interface DesignInfo { id: string; name: string; savedAt: number }
+interface DesignRecord { v: 1; id: string; name: string; savedAt: number; state: DesignState; logo?: LogoBlob; font?: FontBlob; thumb?: Blob; pass?: boolean }
+export interface DesignInfo { id: string; name: string; savedAt: number; thumb?: Blob; pass?: boolean }
 export interface LoadedDesign extends DesignInfo {
   state: DesignState;
   /** result of the injected validateLogo/validateFont (e.g. LogoAsset, {font, parsed}); caller casts */
@@ -37,12 +37,17 @@ let cfg: StorageConfig = {};
 export const configureStorage = (c: StorageConfig) => { cfg = c; };
 
 const QUOTA = 'Not enough browser storage; delete old designs or use a smaller logo/font.';
+let status: 'ok' | 'blocked' | 'quota' = typeof indexedDB === 'undefined' ? 'blocked' : 'ok';
+/** Result of the latest storage operation. */
+export const storageStatus = () => status;
 function readable(e: unknown): StorageError {
   if (e instanceof StorageError) return e;
   const n = (e as { name?: string } | null)?.name;
-  if (n === 'QuotaExceededError') return new StorageError(QUOTA);
-  if (typeof indexedDB === 'undefined' || n === 'SecurityError')
+  if (n === 'QuotaExceededError') { status = 'quota'; return new StorageError(QUOTA); }
+  if (typeof indexedDB === 'undefined' || n === 'SecurityError') {
+    status = 'blocked';
     return new StorageError("Saving isn't available here (browser storage is blocked or private); the app works, but designs won't be kept.");
+  }
   return new StorageError(`Couldn't use browser storage: ${(e as Error)?.message ?? e}`);
 }
 
@@ -88,6 +93,7 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => Promis
     done.catch(() => {});
     const out = await fn(t.objectStore(STORE));
     await done;
+    status = 'ok';
     return out;
   } catch (e) {
     try { t?.abort(); } catch { /* already finished */ }
@@ -104,7 +110,7 @@ export async function listDesigns(): Promise<DesignInfo[]> {
   const all = await tx('readonly', async (s) => req(s.getAll()));
   return all
     .filter((r): r is DesignRecord => isV1(r) && isUser(r.id))
-    .map(({ id, name, savedAt }) => ({ id, name, savedAt }))
+    .map(({ id, name, savedAt, thumb, pass }) => ({ id, name, savedAt, ...(thumb && { thumb }), ...(pass !== undefined && { pass }) }))
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 
@@ -116,14 +122,17 @@ async function readRecord(id: string): Promise<DesignRecord | null> {
 }
 
 let persisted = false;
-/** Same name overwrites (the UI confirms first). Returns the id. */
-export async function saveDesign(name: string, state: DesignState, logo?: LogoBlob, font?: FontBlob): Promise<string> {
+/** `meta.id` overwrites that design; without it the same name overwrites (the legacy UI confirms first). Returns the id. */
+export async function saveDesign(name: string, state: DesignState, logo?: LogoBlob, font?: FontBlob,
+  meta: { id?: string; thumb?: Blob; pass?: boolean } = {}): Promise<string> {
   name = name.trim().slice(0, MAX_NAME);
   if (!name) throw new StorageError('Give the design a name.');
   if (logo && logo.bytes.byteLength > MAX_LOGO) throw new StorageError('Logo is too large to save (5 MB max).');
   if (font && font.bytes.byteLength > MAX_FONT) throw new StorageError('Font is too large to save (10 MB max).');
-  const id = (await listDesigns()).find((d) => d.name === name)?.id ?? newId();
-  const rec: DesignRecord = { v: 1, id, name, savedAt: Date.now(), state: clamp(state), ...(logo && { logo }), ...(font && { font }) };
+  if (meta.id && !isUser(meta.id)) throw new StorageError("The autosave can't be overwritten here.");
+  const id = meta.id ?? (await listDesigns()).find((d) => d.name === name)?.id ?? newId();
+  const rec: DesignRecord = { v: 1, id, name, savedAt: Date.now(), state: clamp(state), ...(logo && { logo }), ...(font && { font }),
+    ...(meta.thumb && { thumb: meta.thumb }), ...(meta.pass !== undefined && { pass: meta.pass }) };
   await tx('readwrite', async (s) => req(s.put(rec)));
   if (!persisted) { // once, on the first explicit save; lowers eviction under pressure, promises nothing on Safari
     persisted = true;
@@ -150,6 +159,23 @@ export async function loadDesign(id: string): Promise<LoadedDesign | null> {
     } catch { out.warnings.push("Font couldn't be restored."); }
   }
   return out;
+}
+
+export async function renameDesign(id: string, name: string): Promise<void> {
+  name = name.trim().slice(0, MAX_NAME);
+  if (!name) throw new StorageError('Give the design a name.');
+  const rec = isUser(id) ? await readRecord(id) : null;
+  if (!rec) throw new StorageError("That design couldn't be found.");
+  await tx('readwrite', async (s) => req(s.put({ ...rec, name })));
+}
+
+/** Copy under a new id as "<name> copy". */
+export async function duplicateDesign(id: string): Promise<string> {
+  const rec = isUser(id) ? await readRecord(id) : null;
+  if (!rec) throw new StorageError("That design couldn't be found.");
+  const copy = { ...rec, id: newId(), name: `${rec.name.slice(0, MAX_NAME - 5)} copy`, savedAt: Date.now() };
+  await tx('readwrite', async (s) => req(s.put(copy)));
+  return copy.id;
 }
 
 export async function deleteDesign(id: string): Promise<void> {

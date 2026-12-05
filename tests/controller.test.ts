@@ -105,7 +105,6 @@ describe('engine contract', () => {
     expect(engine.getView()).toBe('left');
     expect(engine.inkSize()).toEqual({ w: 10, h: 5 });
     expect(() => engine.compare.setSplit(0.5)).toThrow('not implemented (E2)');
-    await expect(engine.exports.thumbnail()).rejects.toThrow('not implemented (E1b)');
   });
 
   it('failed init and a failed lazy import both end in failed with a readable message', async () => {

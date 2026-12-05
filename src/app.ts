@@ -1,15 +1,13 @@
 import { loadCustomFontFile } from './engine/customFont';
 import type { EngineX } from './engine/controller';
 import { loadLogoFile } from './engine/logo';
-import type { AppApi, CustomFont, DesignState, DesignSummary, FontBlob, LogoAsset, LogoBlob } from './engine/types';
+import type { AppApi, Assets, CheckReport, CustomFont, DesignState, DesignSummary, FontBlob, LogoAsset, LogoBlob } from './engine/types';
 import { toHash } from './state';
 import * as store from './storage';
 
 export interface RestoredLogo { asset: LogoAsset; blob: LogoBlob }
 export interface RestoredFont { font: CustomFont; blob: FontBlob }
 export interface Restored { state: DesignState; logo?: RestoredLogo; font?: RestoredFont; warnings: string[] }
-
-const nope = (): never => { throw new Error('not implemented (E1b)'); };
 
 let configured = false;
 /** Wires storage validators (stored bytes are re-validated on every load). Idempotent. */
@@ -56,20 +54,38 @@ export function createApp(engine: EngineX, init: { logo?: LogoBlob; font?: FontB
   const save = () => store.autosave(engine.get(), logoBlob, fontBlob);
   engine.onChange(save);
 
+  let report: CheckReport | null = null;
+  engine.onReport((r) => { report = r; });
+
+  const parseLogo: AppApi['parseLogo'] = async (file) => ({
+    asset: await loadLogoFile(file),
+    blob: { bytes: await file.arrayBuffer(), type: file.type, name: file.name },
+  });
+  const parseFont: AppApi['parseFont'] = async (file) => {
+    const { font } = await loadCustomFontFile(file);
+    return { font, blob: { bytes: font.bytes, name: font.name } };
+  };
+  const thumb = () => engine.exports.thumbnail().catch(() => undefined); // not ready yet: save without one
+  const read = async (id: string) => {
+    const r = await loadSaved(id);
+    if (!r) throw new Error("That design couldn't be found.");
+    return r;
+  };
+
   const api: AppApi = {
     async uploadLogo(file) {
-      const asset = await loadLogoFile(file);
-      logoBlob = { bytes: await file.arrayBuffer(), type: file.type, name: file.name };
-      engine.setLogo(asset);
-      return asset.warnings;
+      const l = await parseLogo(file);
+      logoBlob = l.blob;
+      engine.setLogo(l.asset);
+      return l.asset.warnings;
     },
     removeLogo() { logoBlob = undefined; engine.setLogo(null); },
     async uploadFont(file) {
-      const { font } = await loadCustomFontFile(file);
-      fontBlob = { bytes: font.bytes, name: font.name };
-      await engine.setCustomFont(font);
+      const f = await parseFont(file);
+      fontBlob = f.blob;
+      await engine.setCustomFont(f.font);
       engine.set({ fontId: 'custom' });
-      return font.notes;
+      return f.font.notes;
     },
     removeFont() {
       fontBlob = undefined;
@@ -79,23 +95,36 @@ export function createApp(engine: EngineX, init: { logo?: LogoBlob; font?: FontB
     customFontName: () => fontBlob?.name ?? null,
     listDesigns: (): Promise<DesignSummary[]> => store.listDesigns(),
     async saveDesign(name, opts) {
-      if (opts?.id) throw new Error('not implemented (E1b)');
-      const id = await store.saveDesign(name, engine.get(), logoBlob, fontBlob);
+      const id = await store.saveDesign(name, engine.get(), logoBlob, fontBlob, { id: opts?.id, thumb: await thumb(), pass: report?.pass });
       designsChanged();
       return id;
     },
-    renameDesign: async () => nope(),
-    duplicateDesign: async () => nope(),
-    readDesign: async () => nope(),
-    storageStatus: nope,
-    parseLogo: async () => nope(),
-    parseFont: async () => nope(),
-    currentAssets: nope,
-    restoreAssets: async () => nope(),
-    exportDesignFile: async () => nope(),
+    async renameDesign(id, name) { await store.renameDesign(id, name); designsChanged(); },
+    async duplicateDesign(id) { const n = await store.duplicateDesign(id); designsChanged(); return n; },
+    async readDesign(id) {
+      const r = await read(id);
+      return { state: r.state, assets: { logo: r.logo ?? null, font: r.font ?? null }, warnings: r.warnings };
+    },
+    storageStatus: () => store.storageStatus(),
+    parseLogo,
+    parseFont,
+    currentAssets(): Assets {
+      const a = engine.getAssets();
+      return { logo: a.logo && logoBlob ? { asset: a.logo, blob: logoBlob } : null, font: a.font && fontBlob ? { font: a.font, blob: fontBlob } : null };
+    },
+    async restoreAssets(a) {
+      logoBlob = a.logo?.blob; fontBlob = a.font?.blob;
+      engine.setLogo(a.logo?.asset ?? null);
+      await engine.setCustomFont(a.font?.font ?? null);
+      save();
+    },
+    async exportDesignFile() {
+      save();
+      await store.flushAutosave();
+      return new File([await store.exportDesign('current')], store.designFileName(engine.get().text), { type: 'application/json' });
+    },
     async loadDesign(id) {
-      const r = await loadSaved(id);
-      if (!r) throw new Error("That design couldn't be found.");
+      const r = await read(id);
       logoBlob = r.logo?.blob; fontBlob = r.font?.blob;
       engine.setLogo(r.logo?.asset ?? null);
       await engine.setCustomFont(r.font?.font ?? null);
