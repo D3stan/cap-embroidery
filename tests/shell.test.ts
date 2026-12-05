@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AppApi, Engine } from '../src/engine/types';
+import { stubApp, stubEngine } from './helpers';
 import { createUI } from '../src/ui/index';
 import { createShell } from '../src/ui/shell';
 import { createStore } from '../src/ui/store';
@@ -151,7 +151,7 @@ describe('viewport', () => {
     Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true });
     document.body.innerHTML = '';
-    const ctx = createUI(document.body).mount({} as Engine, {} as AppApi);
+    const ctx = createUI(document.body).mount(stubEngine(), stubApp());
     const input = document.createElement('input');
     ctx.slots.panels.text.append(input);
     input.focus();
