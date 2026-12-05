@@ -13,7 +13,7 @@ import type { Ctx } from '../types';
 
 const BOX_W = 100, BOX_H = 60; // mm, the front embroidery area
 const PAD = 24, RULER_H = 28;
-const SLOW_MS = 8000, SPIN_MS = 300, RING_MS = 3200;
+const SLOW_MS = 8000, SPIN_MS = 300, RING_MS = 3000;
 const VIEWS: { value: ViewName; label: string }[] = [
   { value: 'front', label: 'Front' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }, { value: 'close', label: 'Close-up' },
 ];
@@ -51,17 +51,8 @@ export function mount(ctx: Ctx): void {
   const view = stage.querySelector<HTMLElement>('#view')!;
   let hasReport = false;
 
-  // ---- engine -> store
-  engine.onStatus((s: EngineStatus) => store.set({ scene: s.scene, checking: s.checking }));
-  engine.onReport((r: CheckReport) => {
-    hasReport = true;
-    store.set({ fails: r.findings.filter((f) => f.level === 'FAIL').length, notes: r.findings.filter((f) => f.level === 'WARN').length });
-    renderPill();
-  });
-  engine.onError((msg) => { if (store.get().scene !== 'failed') toast.show({ msg, alert: true }); }); // failed 3D has its own note
-
   // ---- artwork layer
-  const canvas = h('canvas', { class: 'art__canvas', 'aria-hidden': 'true' });
+  const canvas = h('canvas', { class: 'art__canvas', role: 'img', 'aria-hidden': 'true' });
   const empty = h('div', { class: 'art__empty' }, h('span', null, 'Add text or a logo'));
   const ruler = h('div', { class: 'art__ruler', 'aria-hidden': 'true' },
     h('span', { class: 'art__ticks' }), h('span', { style: 'left:0' }, '0'), h('span', { style: 'left:50%' }, '50'), h('span', { style: 'left:100%' }, '100 mm'));
@@ -105,7 +96,11 @@ export function mount(ctx: Ctx): void {
     viewSeg.set(v);
     label();
   }
-  const label = () => view.setAttribute('aria-label', canvasLabel(ctx.design().get(), engine.getView()));
+  const label = () => {
+    const l = canvasLabel(engine.get(), engine.getView());
+    view.setAttribute('aria-label', l);
+    canvas.setAttribute('aria-label', l);
+  };
   view.setAttribute('role', 'img');
 
   // double-tap re-applies the current view preset
@@ -126,7 +121,7 @@ export function mount(ctx: Ctx): void {
   };
   function renderPill(): void {
     const s = store.get();
-    const st = pillState({ empty: ctx.design().inkSize().w === 0, checking: s.checking, hasReport, fails: s.fails, notes: s.notes });
+    const st = pillState({ empty: engine.inkSize().w === 0, checking: s.checking, hasReport, fails: s.fails, notes: s.notes });
     pillText.textContent = st.text;
     pill.dataset.kind = st.kind;
     dot.hidden = st.kind !== 'notes';
@@ -149,6 +144,7 @@ export function mount(ctx: Ctx): void {
     stage.dataset.mode = m;
     stage.dataset.scene = s.scene;
     seg.set(m === 'artwork' ? 'artwork' : '3d');
+    canvas.setAttribute('aria-hidden', String(m !== 'artwork'));
     const msg = s.scene === 'failed' ? "3D preview isn't available in this browser. Everything else works."
       : s.scene === 'lost' ? '3D paused, trying to recover'
       : s.scene === 'loading' && slow ? 'Still loading the 3D cap… you can keep editing.' : '';
@@ -176,10 +172,10 @@ export function mount(ctx: Ctx): void {
     } else k = fitPxPerMM(r.width, r.height, r.height >= 200);
     ruler.hidden = m === 'skel' || r.height < 200;
     stage.dataset.ruler = ruler.hidden ? 'off' : 'on';
-    ctx.design().drawFlat(canvas, { pxPerMM: k * (window.devicePixelRatio || 1), limitBox: true });
+    engine.drawFlat(canvas, { pxPerMM: k * (window.devicePixelRatio || 1), limitBox: true });
     art.style.width = `${BOX_W * k}px`;
     art.style.height = `${BOX_H * k}px`;
-    empty.hidden = ctx.design().inkSize().w > 0;
+    empty.hidden = engine.inkSize().w > 0;
     renderPill();
     label();
   }
@@ -202,10 +198,18 @@ export function mount(ctx: Ctx): void {
       clearTimeout(slowTimer); slow = false;
       if (s.scene === 'loading') armSlow();
     }
-    if (s.scene !== prev.scene || s.stage !== prev.stage || s.kb !== prev.kb || s.compare !== prev.compare) renderStage();
+    if (s.scene !== prev.scene || s.stage !== prev.stage || s.kb !== prev.kb || !!s.compare !== !!prev.compare || s.compare?.mode !== prev.compare?.mode || s.compare?.editing !== prev.compare?.editing) renderStage();
     if (s.checking !== prev.checking || s.fails !== prev.fails || s.notes !== prev.notes) renderPill();
   });
   if (store.get().scene === 'loading') armSlow();
+  // Subscribed last: the engine replays status/report synchronously, and the callbacks need every element above.
+  engine.onStatus((s: EngineStatus) => store.set({ scene: s.scene, checking: s.checking }));
+  engine.onReport((r: CheckReport) => {
+    hasReport = true;
+    store.set({ fails: r.findings.filter((f) => f.level === 'FAIL').length, notes: r.findings.filter((f) => f.level === 'WARN').length });
+    renderPill();
+  });
+  engine.onError((msg) => { if (store.get().scene !== 'failed') toast.show({ msg, alert: true }); }); // failed 3D has its own note
   syncView();
   renderStage();
 }

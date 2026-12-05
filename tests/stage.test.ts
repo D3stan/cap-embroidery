@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CheckReport, EngineStatus, Finding } from '../src/engine/types';
+import { stubEngine } from './helpers';
 import { createStore } from '../src/ui/store';
 import { canvasLabel, fitPxPerMM, mount, pillState } from '../src/ui/stage/stage';
 import type { Cmd, Ctx } from '../src/ui/types';
@@ -137,5 +138,31 @@ describe('stage mount', () => {
     t.status({ scene: 'failed', checking: false });
     t.error('Could not load the cap model');
     expect(document.querySelector('.toast')).toBeNull();
+  });
+
+  it('survives an engine that replays status and report synchronously on subscribe', () => {
+    document.body.innerHTML = '<main class="stage"><div id="view"></div><div class="stage__overlay"></div></main>';
+    const engine = stubEngine({
+      status: { scene: 'ready', checking: false },
+      report: { findings: [{ level: 'WARN', code: 'thin-stroke', part: 'text', msg: 'x' }], inkW: 1, inkH: 1, pass: true },
+    });
+    const store = createStore();
+    const stage = document.querySelector<HTMLElement>('.stage')!;
+    const ctx = { engine, store, cmd: { on() {}, emit() {} }, slots: { stage, overlay: stage.querySelector('.stage__overlay') }, design: () => engine } as unknown as Ctx;
+    expect(() => mount(ctx)).not.toThrow();
+    expect(store.get()).toMatchObject({ scene: 'ready', notes: 1, fails: 0 });
+    expect(stage.dataset.mode).toBe('3d');
+    expect(stage.querySelector('.pill')!.textContent).toContain('Ready · 1 note');
+  });
+
+  it('artwork canvas is an image only in Artwork mode; the pill reads engine A', () => {
+    const t = setup();
+    const c = t.stage.querySelector('.art__canvas')!;
+    t.status({ scene: 'ready', checking: false });
+    expect(c.getAttribute('aria-hidden')).toBe('true');
+    t.store.set({ stage: 'artwork' });
+    expect(c.getAttribute('aria-hidden')).toBe('false');
+    expect(c.getAttribute('role')).toBe('img');
+    expect(c.getAttribute('aria-label')).toBe(document.querySelector('#view')!.getAttribute('aria-label'));
   });
 });

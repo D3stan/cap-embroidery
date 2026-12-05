@@ -10,7 +10,7 @@ const wide = (info: TestInfo) => info.project.name.startsWith('desktop');
 const ready = async (page: Page) => {
   await page.goto('/?next');
   await expect(page.locator('.shell')).toBeVisible();
-  await expect(page.locator('#view canvas')).toBeVisible();
+  await expect(page.locator('#view canvas')).toBeVisible({ timeout: 30_000 }); // three.js chunk + model, slow on a busy machine
   await expect(page.locator('.stage .pill[data-kind]').first()).not.toHaveAttribute('data-kind', 'checking', { timeout: 15_000 });
 };
 
