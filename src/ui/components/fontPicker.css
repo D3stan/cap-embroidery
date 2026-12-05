@@ -1,0 +1,32 @@
+.fp { margin-inline: calc(-1 * var(--sp-4)); }
+.fp__row {
+  display: flex; gap: 12px; overflow-x: auto; touch-action: pan-x pan-y; overscroll-behavior-x: contain; scrollbar-width: none;
+  scroll-snap-type: x mandatory; scroll-padding-inline: var(--sp-4); padding: 2px var(--sp-4);
+}
+.fp__row::-webkit-scrollbar { display: none; }
+.fp__item { position: relative; flex: none; scroll-snap-align: start; }
+.fp__card {
+  position: relative; display: flex; flex-direction: column; justify-content: center; gap: 6px; width: 132px; height: 76px; padding: 0 12px;
+  border: 0; border-radius: var(--r-md); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); text-align: left; cursor: pointer; overflow: hidden;
+  transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-fast) ease;
+}
+.fp__card:active { transform: scale(0.97); }
+.fp__card[aria-checked='true'] { box-shadow: inset 0 0 0 2px var(--accent); }
+.fp__prev { display: block; font-size: 22px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp__name, .fp__help { font-size: 12px; font-weight: var(--fw-medium); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp__tick { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+.fp__upload { align-items: center; text-align: center; gap: 2px; background: none; box-shadow: none; border: 1.5px dashed var(--line-strong); }
+.fp__icon { display: grid; color: var(--text-2); }
+.fp__item:has(.fp__more) .fp__name { padding-right: 28px; }
+.fp__more { display: grid; place-items: center; position: absolute; right: 2px; bottom: 2px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--text-2); font-size: 18px; line-height: 1; cursor: pointer; }
+.fp__missing { align-items: flex-start; gap: 4px; cursor: default; box-shadow: inset 0 0 0 1.5px var(--warn); background: var(--warn-soft); }
+.fp__warn { font-size: 12px; font-weight: var(--fw-semibold); }
+.fp__btn { height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: var(--fw-semibold); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
+  .fp__card:not([aria-checked='true']):hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+}
+@media (min-width: 768px) {
+  .fp { margin-inline: 0; }
+  .fp__row { display: grid; grid-template-columns: repeat(2, minmax(0, 132px)); justify-content: start; overflow: visible; padding: 2px; scroll-snap-type: none; }
+  .fp__item, .fp__card { width: 100%; }
+}
