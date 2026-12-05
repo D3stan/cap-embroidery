@@ -1,20 +1,20 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import opentype from 'opentype.js';
 import { describe, expect, it } from 'vitest';
-import { FONTS, FONT_IDS, fontPath, hasItalic } from '../src/engine/fonts';
+import { FONTS, FONT_IDS, fontPath, hasItalic, weights } from '../src/engine/fonts';
 import { bend, layout } from '../src/engine/layout';
 import { starPath } from '../src/engine/star';
 import type { DesignState, FontId, PathCmd } from '../src/engine/types';
 
-const load = (id: FontId, italic = false): opentype.Font => {
-  const b = readFileSync(`public/fonts/${fontPath(id, italic)}`);
+const load = (id: FontId, italic = false, weight = 700): opentype.Font => {
+  const b = readFileSync(`public/fonts/${fontPath(id, weight, italic)}`);
   return opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
 };
 const S: DesignState = {
-  text: 'H', fontId: 'charis', italic: false, capH: 8, tracking: 0, logoSize: 0, curve: 0, yoff: 0,
+  text: 'H', fontId: 'charis', weight: 700, italic: false, capH: 8, tracking: 0, logoSize: 0, curve: 0, yoff: 0,
   logoOriginal: false, logoColor: '#e0b04a', textColor: '#ffffff', capColor: '#1f2a44',
 };
-const charis = load('charis'), slab = load('slab');
+const charis = load('charis'), slab = load('slab'), pacifico = load('pacifico', false, 400);
 
 describe('bend', () => {
   const R = 100, cx = 50, cy = 5;
@@ -50,15 +50,15 @@ describe('layout', () => {
     expect(Math.abs(-Math.min(...ys) - S.capH)).toBeLessThan(0.02);
     expect(L.capH).toBe(8);
   });
-  // Charis SIL has no pair kerning (no kern feature in its GPOS), so this uses Roboto Slab
-  it('kerns AV narrower than the A+V advances', () => {
-    const A = slab.charToGlyph('A'), V = slab.charToGlyph('V');
-    const L = layout({ ...S, text: 'AV' }, slab, null), k = L.fontMM / slab.unitsPerEm;
-    const kern = slab.getKerningValue(A, V);
+  // Charis, Montserrat and Bitter (latin subsets) have no pair kerning in opentype.js's view; Pacifico kerns 'To'
+  it('kerns To narrower than the T+o advances', () => {
+    const T = pacifico.charToGlyph('T'), o = pacifico.charToGlyph('o');
+    const L = layout({ ...S, text: 'To', fontId: 'pacifico', weight: 400 }, pacifico, null), k = L.fontMM / pacifico.unitsPerEm;
+    const kern = pacifico.getKerningValue(T, o);
     expect(kern).toBeLessThan(0);
     const inkW = L.W - 1 - 0.2; // minus PAD both sides and the emboldening stroke
-    const kerned = (A.advanceWidth! + kern) * k + V.getBoundingBox().x2 * k - A.getBoundingBox().x1 * k;
-    const plain = (A.advanceWidth! + V.advanceWidth!) * k;
+    const kerned = (T.advanceWidth! + kern) * k + o.getBoundingBox().x2 * k - T.getBoundingBox().x1 * k;
+    const plain = kerned - kern * k; // same ink without the kern
     expect(inkW).toBeCloseTo(kerned, 6);
     expect(inkW).toBeLessThan(plain);
   });
@@ -100,15 +100,25 @@ describe('star', () => {
 });
 
 describe('font files', () => {
-  for (const id of FONT_IDS) for (const italic of [false, true]) {
-    if (italic && !hasItalic(id)) continue;
-    it(`${id}${italic ? ' italic' : ''}: glyphs for … x H, size`, () => {
-      const f = load(id, italic);
-      for (const ch of ['…', 'x', 'H']) expect(f.charToGlyph(ch).index, ch).toBeGreaterThan(0);
-      expect(statSync(`public/fonts/${fontPath(id, italic)}`).size).toBeLessThanOrEqual(60 * 1024);
+  const faces = (id: FontId) => weights(id).flatMap(w => (hasItalic(id) ? [false, true] : [false]).map(i => [w, i] as const));
+  for (const id of FONT_IDS) {
+    it(`${id}: public/fonts/${id} holds exactly the FACES files, all with … x H`, () => {
+      const want = faces(id).map(([w, i]) => fontPath(id, w, i).split('/')[1]);
+      const have = readdirSync(`public/fonts/${id}`).filter(f => f.endsWith('.woff'));
+      expect(have.sort()).toEqual(want.sort());
+      for (const [w, i] of faces(id)) {
+        const f = load(id, i, w);
+        for (const ch of ['…', 'x', 'H']) expect(f.charToGlyph(ch).index, `${w} ${i} ${ch}`).toBeGreaterThan(0);
+        expect(statSync(`public/fonts/${fontPath(id, w, i)}`).size).toBeLessThanOrEqual(60 * 1024);
+      }
     });
   }
-  it('registry lists existing licence files', () => {
-    for (const id of FONT_IDS) { expect(statSync(`public/fonts/${id}/OFL.txt`).size).toBeGreaterThan(0); expect(FONTS[id].id).toBe(id); }
+  it('fontPath snaps weights (ties up) and drops unsupported italic', () => {
+    expect(fontPath('charis', 550, false)).toContain('-700-');
+    expect(fontPath('montserrat', 650, true)).toContain('-700-italic');
+    expect(fontPath('pacifico', 700, true)).toContain('-400-normal');
+  });
+  it('registry has licence files', () => {
+    for (const id of FONT_IDS) { expect(statSync(`public/fonts/${id}/OFL.txt`).size).toBeGreaterThan(0); expect(FONTS[id].id).toBe(id); expect(FONTS[id].license).toBe('SIL OFL 1.1'); }
   });
 });

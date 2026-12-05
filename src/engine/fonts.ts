@@ -1,11 +1,12 @@
 import opentype from 'opentype.js';
+import { FACES } from './faces';
 import type { FontId } from './types';
 
 export interface FontInfo {
   id: FontId;
   label: string;
-  /** file names under public/fonts/<id>/; no `italic` means the family has none */
-  files: { normal: string; italic?: string };
+  /** file name prefix: public/fonts/<id>/<file>-latin-<weight>-<normal|italic>.woff */
+  file: string;
   license: string;
   url: string;
   /** @fontsource package version the files were copied from */
@@ -15,42 +16,36 @@ export interface FontInfo {
 const OFL = 'SIL OFL 1.1';
 
 export const FONTS: Record<FontId, FontInfo> = {
-  charis: {
-    id: 'charis', label: 'Charis SIL',
-    files: { normal: 'charis-sil-latin-700-normal.woff', italic: 'charis-sil-latin-700-italic.woff' },
-    license: OFL, url: 'https://software.sil.org/charis/', version: '5.3.0',
-  },
-  montserrat: {
-    id: 'montserrat', label: 'Montserrat',
-    files: { normal: 'montserrat-latin-700-normal.woff', italic: 'montserrat-latin-700-italic.woff' },
-    license: OFL, url: 'https://github.com/JulietaUla/Montserrat', version: '5.3.0',
-  },
-  slab: {
-    id: 'slab', label: 'Roboto Slab',
-    files: { normal: 'roboto-slab-latin-700-normal.woff' },
-    license: 'Apache-2.0', url: 'https://github.com/googlefonts/robotoslab', version: '5.3.0',
-  },
-  pacifico: {
-    id: 'pacifico', label: 'Pacifico',
-    files: { normal: 'pacifico-latin-400-normal.woff' },
-    license: OFL, url: 'https://github.com/googlefonts/Pacifico', version: '5.3.0',
-  },
+  charis: { id: 'charis', label: 'Charis SIL', file: 'charis-sil', license: OFL, url: 'https://software.sil.org/charis/', version: '5.3.0' },
+  montserrat: { id: 'montserrat', label: 'Montserrat', file: 'montserrat', license: OFL, url: 'https://github.com/JulietaUla/Montserrat', version: '5.3.0' },
+  slab: { id: 'slab', label: 'Bitter', file: 'bitter', license: OFL, url: 'https://github.com/solmatas/BitterPro', version: '5.3.0' },
+  pacifico: { id: 'pacifico', label: 'Pacifico', file: 'pacifico', license: OFL, url: 'https://github.com/googlefonts/Pacifico', version: '5.3.0' },
 };
 
 export const FONT_IDS = Object.keys(FONTS) as FontId[];
 
-export const hasItalic = (id: FontId): boolean => !!FONTS[id].files.italic;
+export const hasItalic = (id: FontId): boolean => FACES[id].italic;
 
-/** Path of the font file relative to public/fonts/. Falls back to upright when italic is unsupported. */
-export function fontPath(id: FontId, italic: boolean): string {
-  const f = FONTS[id].files;
-  return `${id}/${italic && f.italic ? f.italic : f.normal}`;
+export const weights = (id: FontId): number[] => FACES[id].weights;
+
+/** Path relative to public/fonts/. Weight snaps to the nearest shipped one (ties go up); italic falls back to upright. */
+export function fontPath(id: FontId, weight: number, italic: boolean): string {
+  const w = weights(id).reduce((best, c) => {
+    const d = Math.abs(c - weight), bd = Math.abs(best - weight);
+    return d < bd || (d === bd && c > best) ? c : best;
+  });
+  return `${id}/${FONTS[id].file}-latin-${w}-${italic && hasItalic(id) ? 'italic' : 'normal'}.woff`;
 }
+
+let custom: opentype.Font | null = null;
+/** The user-supplied font (T13), used when fontId is 'custom'. */
+export const registerCustomFont = (font: opentype.Font | null): void => { custom = font; };
+export const getCustomFont = (): opentype.Font | null => custom;
 
 const cache = new Map<string, Promise<opentype.Font>>();
 
-export function loadFont(id: FontId, italic: boolean): Promise<opentype.Font> {
-  const path = fontPath(id, italic);
+export function loadFont(id: FontId, weight: number, italic: boolean): Promise<opentype.Font> {
+  const path = fontPath(id, weight, italic);
   let p = cache.get(path);
   if (!p) {
     p = (async () => {

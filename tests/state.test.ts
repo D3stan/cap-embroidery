@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clamp, DEFAULTS, fromHash, PRESETS, toHash } from '../src/state';
+import { clamp, DEFAULTS, fromHash, PRESETS, startupPlan, toHash } from '../src/state';
 
 describe('state', () => {
   it('defaults hash is empty and round-trips', () => {
@@ -22,7 +22,7 @@ describe('state', () => {
     expect(clamp(fromHash('#t=%E0%A4%A&c=999&f=evil&h=999&lc=zzzzzz&y=NaN&k='))).toEqual(DEFAULTS);
   });
   it('clamp enforces ranges, text length, colours, italic support', () => {
-    const s = clamp({ text: 'x'.repeat(100), capH: 99, curve: -99, capColor: 'red', fontId: 'slab', italic: true });
+    const s = clamp({ text: 'x'.repeat(100), capH: 99, curve: -99, capColor: 'red', fontId: 'pacifico', italic: true });
     expect(s.text.length).toBe(40);
     expect(s.capH).toBe(12);
     expect(s.curve).toBe(-8);
@@ -32,5 +32,35 @@ describe('state', () => {
   it('presets are 4 short texts', () => {
     expect(PRESETS).toHaveLength(4);
     for (const p of PRESETS) expect(p.length).toBeLessThanOrEqual(40);
+  });
+  it('snaps weight to available faces, ties up', () => {
+    expect(clamp({ fontId: 'montserrat', weight: 650 }).weight).toBe(700);
+    expect(clamp({ fontId: 'pacifico', weight: 700 }).weight).toBe(400);
+    expect(clamp({ fontId: 'charis', weight: 550 }).weight).toBe(700);
+    expect(clamp({ fontId: 'charis', weight: 300 }).weight).toBe(400);
+  });
+  it('hash w: written only when non-default, bad values ignored, round-trips', () => {
+    expect(toHash(clamp({ fontId: 'montserrat', weight: 500 }))).toBe('f=montserrat&w=500');
+    expect(toHash(clamp({ fontId: 'pacifico' }))).toBe('f=pacifico');
+    expect(fromHash('w=abc')).toEqual({});
+    expect(fromHash('w=650')).toEqual({});
+    const s = clamp({ fontId: 'slab', weight: 900, italic: false });
+    expect(clamp(fromHash(toHash(s)))).toEqual(s);
+  });
+  it('custom font round-trips and range-checks weight', () => {
+    const s = clamp({ fontId: 'custom', weight: 300, italic: false });
+    expect(s).toMatchObject({ fontId: 'custom', weight: 300, italic: false });
+    expect(toHash(s)).toContain('f=custom');
+    expect(clamp(fromHash(toHash(s)))).toEqual(s);
+    expect(clamp({ fontId: 'custom', weight: 1000 }).weight).toBe(700);
+    expect(clamp({ fontId: 'custom', weight: 350 }).weight).toBe(700);
+  });
+  it('startupPlan precedence', () => {
+    const cur = clamp({ text: 'Mine', capH: 7 });
+    expect(startupPlan('', cur)).toEqual({ use: 'current', saveCurrentAsUnsaved: false });
+    expect(startupPlan('#' + toHash(cur), cur)).toEqual({ use: 'current', saveCurrentAsUnsaved: false });
+    expect(startupPlan('#t=Shared', cur)).toEqual({ use: 'hash', saveCurrentAsUnsaved: true });
+    expect(startupPlan('', null)).toEqual({ use: 'defaults', saveCurrentAsUnsaved: false });
+    expect(startupPlan('#t=Shared', null)).toEqual({ use: 'hash', saveCurrentAsUnsaved: false });
   });
 });

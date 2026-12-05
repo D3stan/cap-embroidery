@@ -1,9 +1,13 @@
 export type FontId = 'charis' | 'montserrat' | 'slab' | 'pacifico';
+/** built-in font or the user's uploaded one */
+export type FontChoice = FontId | 'custom';
 export type ViewName = 'front' | 'left' | 'right' | 'close';
 
 export interface DesignState {
   text: string;
-  fontId: FontId;
+  fontId: FontChoice;
+  /** 100..900 step 100; snapped to the faces that exist (see faces.ts); ignored for 'custom' */
+  weight: number;
   italic: boolean;
   capH: number;
   tracking: number;
@@ -52,6 +56,13 @@ export interface Layout {
   missing: string[];
 }
 
+export interface CustomFont {
+  name: string;
+  bytes: ArrayBuffer;
+  /** e.g. the variable-font note */
+  notes: string[];
+}
+
 export type Finding = { level: 'FAIL' | 'WARN'; msg: string };
 
 export interface CheckReport {
@@ -73,6 +84,7 @@ export interface Engine {
   set(patch: Partial<DesignState>): void;
   get(): DesignState;
   setLogo(a: LogoAsset | null): void;
+  setCustomFont(f: CustomFont | null): Promise<void>;
   setView(v: ViewName): void;
   onReport(cb: (r: CheckReport) => void): void;
   onError(cb: (msg: string) => void): void;

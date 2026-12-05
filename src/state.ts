@@ -1,12 +1,12 @@
-import type { DesignState, FontId } from './engine/types';
+import { FACES } from './engine/faces';
+import type { DesignState, FontChoice, FontId } from './engine/types';
 
-// Duplicated from fonts.ts (parallel task) to keep state.ts dependency-free.
-export const FONT_IDS: readonly FontId[] = ['charis', 'montserrat', 'slab', 'pacifico'];
-export const ITALIC_FONTS: readonly FontId[] = ['charis', 'montserrat'];
+export const FONT_IDS: readonly FontChoice[] = [...(Object.keys(FACES) as FontId[]), 'custom'];
 
 export const DEFAULTS: DesignState = {
   text: 'Weekend Club',
   fontId: 'charis',
+  weight: 700,
   italic: true,
   capH: 5.9,
   tracking: 0.08,
@@ -33,6 +33,7 @@ const NUM_KEYS = Object.keys(RANGES) as NumKey[];
 const HEX = /^#[0-9a-f]{6}$/i;
 const MAX_TEXT = 40;
 
+const validWeight = (n: number) => Number.isInteger(n) && n % 100 === 0 && n >= 100 && n <= 900;
 const inRange = (k: NumKey, v: number) => Number.isFinite(v) && v >= RANGES[k][0] && v <= RANGES[k][1];
 
 /** Full valid state from a partial one: bad values fall back to defaults, numbers are clamped to range. */
@@ -50,7 +51,16 @@ export function clamp(s: Partial<DesignState>): DesignState {
   }
   if (typeof s.logoOriginal === 'boolean') out.logoOriginal = s.logoOriginal;
   const wantItalic = typeof s.italic === 'boolean' ? s.italic : DEFAULTS.italic;
-  out.italic = wantItalic && ITALIC_FONTS.includes(out.fontId);
+  const w = typeof s.weight === 'number' && validWeight(s.weight) ? s.weight : DEFAULTS.weight;
+  if (out.fontId === 'custom') {
+    out.weight = w;
+    out.italic = wantItalic;
+  } else {
+    const face = FACES[out.fontId];
+    // nearest available weight; ties go up (<=) because heavier stitches better
+    out.weight = face.weights.reduce((b, x) => (Math.abs(x - w) <= Math.abs(b - w) ? x : b));
+    out.italic = wantItalic && face.italic;
+  }
   return out;
 }
 
@@ -66,6 +76,7 @@ export function toHash(state: DesignState): string {
   if (s.fontId !== DEFAULTS.fontId) add('f', s.fontId);
   // italic is only written when it differs from what clamp() would pick for this font.
   if (s.italic !== clamp({ fontId: s.fontId }).italic) add('i', s.italic ? '1' : '0');
+  if (s.weight !== clamp({ fontId: s.fontId }).weight) add('w', String(s.weight));
   for (const k of NUM_KEYS) if (s[k] !== DEFAULTS[k]) add(NUM_HASH[k], String(+s[k].toFixed(3)));
   if (s.logoOriginal) add('o', '1');
   for (const k of Object.keys(COLOR_HASH) as (keyof typeof COLOR_HASH)[])
@@ -89,7 +100,10 @@ export function fromHash(h: string): Partial<DesignState> {
     if (key === 't') {
       if (val.length <= MAX_TEXT) out.text = val;
     } else if (key === 'f') {
-      if (FONT_IDS.includes(val as FontId)) out.fontId = val as FontId;
+      if (FONT_IDS.includes(val as FontChoice)) out.fontId = val as FontChoice;
+    } else if (key === 'w') {
+      const n = val.trim() === '' ? NaN : Number(val);
+      if (validWeight(n)) out.weight = n;
     } else if (key === 'i' || key === 'o') {
       if (val === '0' || val === '1') out[key === 'i' ? 'italic' : 'logoOriginal'] = val === '1';
     } else if (key === 'lc' || key === 'tc' || key === 'cc') {
@@ -102,4 +116,15 @@ export function fromHash(h: string): Partial<DesignState> {
     }
   }
   return out;
+}
+
+/** Startup precedence: no hash or our own reload -> restore `current`; a different (shared) hash wins and `current` is kept as "Unsaved work". */
+export function startupPlan(
+  hash: string,
+  current: DesignState | null,
+): { use: 'current' | 'hash' | 'defaults'; saveCurrentAsUnsaved: boolean } {
+  const h = hash.replace(/^#/, '');
+  if (!h) return { use: current ? 'current' : 'defaults', saveCurrentAsUnsaved: false };
+  if (current && h === toHash(current)) return { use: 'current', saveCurrentAsUnsaved: false };
+  return { use: 'hash', saveCurrentAsUnsaved: current !== null };
 }
