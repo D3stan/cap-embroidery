@@ -162,10 +162,10 @@ describe('default design', () => {
   const totalW = Math.max(text.x1, logo.x1) - Math.min(text.x0, logo.x0) + 0.2;
   const r = checkDesign({ masks: [text, logo], xh: L.xh, inkW: totalW, inkH: text.inkH });
 
-  it('capH is 8.2 and the design is about 95 mm wide', () => {
-    expect(DEFAULTS.capH).toBe(8.2);
-    expect(totalW).toBeGreaterThan(92);
-    expect(totalW).toBeLessThanOrEqual(97);
+  it('capH is 8.6 and the design is about 99 mm wide', () => {
+    expect(DEFAULTS.capH).toBe(8.6);
+    expect(totalW).toBeGreaterThan(97);
+    expect(totalW).toBeLessThanOrEqual(100);
     expect(L.xh).toBeGreaterThanOrEqual(4);
   });
   it('fits the 100 mm front area', () => expect(r.findings.some((f) => f.code === 'too-big')).toBe(false));
