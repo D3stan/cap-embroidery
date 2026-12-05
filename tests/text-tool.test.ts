@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { previewText, createFontPicker } from '../src/ui/components/fontPicker';
 import { createWeightPicker } from '../src/ui/components/weightPicker';
 import { createStore } from '../src/ui/store';
+import { stubApp, stubEngine } from './helpers';
 import { mount, snapFace } from '../src/ui/tools/text';
 import type { Assets, Ctx, DesignTarget } from '../src/ui/types';
 import type { DesignState } from '../src/engine/types';
@@ -21,10 +22,11 @@ function setup(init: Partial<DesignState> = {}) {
   const store = createStore();
   const panel = document.createElement('div');
   document.body.append(panel);
+  const emit = vi.fn();
   const parseFont = vi.fn(async (f: File) => ({ font: { name: f.name, bytes: new ArrayBuffer(8), notes: [] }, blob: { bytes: new ArrayBuffer(8), name: f.name } }));
-  const ctx = { store, app: { parseFont }, slots: { panels: { text: panel } }, design: () => target } as unknown as Ctx;
+  const ctx = { store, engine: stubEngine(), app: { ...stubApp(), parseFont }, cmd: { on: vi.fn(), emit }, slots: { panels: { text: panel } }, design: () => target } as unknown as Ctx;
   mount(ctx);
-  return { st, store, panel, parseFont, getAssets: () => assets, q: <T extends Element>(s: string) => panel.querySelector<T>(s)! };
+  return { st, store, emit, target, panel, parseFont, getAssets: () => assets, q: <T extends Element>(s: string) => panel.querySelector<T>(s)! };
 }
 
 describe('snapFace', () => {
@@ -128,16 +130,15 @@ describe('text tool', () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain('That is not a font'));
     expect(t.st.fontId).toBe('montserrat');
   });
-  it('keyboard mode forces Artwork while the field is focused and restores on close', () => {
-    const t = setup();
-    t.q<HTMLInputElement>('input.tt__input').focus();
-    t.store.set({ kb: true });
-    expect(t.store.get().stage).toBe('artwork');
-    t.store.set({ kb: false });
-    expect(t.store.get().stage).toBe('3d');
-    t.store.set({ stage: 'artwork' });
-    t.store.set({ kb: true });
-    t.store.set({ kb: false });
-    expect(t.store.get().stage).toBe('artwork');
+  it('removing the custom font is one design change and its Undo toast emits the undo cmd', async () => {
+    const t = setup({ fontId: 'custom' });
+    await t.target.setAssets({ font: { font: { name: 'Club', bytes: new ArrayBuffer(4), notes: [] }, blob: { bytes: new ArrayBuffer(4), name: 'Club' } } });
+    t.target.set({}); // the real engine reports after a layout
+    t.q<HTMLElement>('.fp__more').click();
+    document.querySelector<HTMLElement>('.menu [role=menuitem]:last-child')!.click();
+    await vi.waitFor(() => expect(t.st.fontId).toBe('charis'));
+    expect(t.getAssets().font).toBeNull();
+    [...document.querySelectorAll<HTMLElement>('.toast button')].find((b) => b.textContent === 'Undo')!.click();
+    expect(t.emit).toHaveBeenCalledWith('undo');
   });
 });

@@ -91,6 +91,7 @@ test('keyboard open: only field + quick picks, pinned to the bottom, stage on Ar
   const stage = (await page.locator('.stage').boundingBox())!;
   expect(stage.height).toBeGreaterThanOrEqual(120);
   expect(Math.round(stage.y + stage.height)).toBe(Math.round(panel.y));
+  await expect(page.locator('.stage')).toHaveAttribute('data-mode', 'artwork');
   await page.waitForTimeout(500);
   await shot(page, 'keyboard');
 
@@ -103,6 +104,7 @@ test('keyboard open: only field + quick picks, pinned to the bottom, stage on Ar
   await expect(page.locator('.shell')).not.toHaveAttribute('data-kb', 'open');
   await expect(page.locator('.tabbar')).toBeVisible();
   await expect(page.locator('.fp')).toBeVisible();
+  await expect(page.locator('.stage')).toHaveAttribute('data-mode', '3d');
 });
 
 test('custom font: upload, shows first, weights replaced by a note, remove with undo', async ({ page }) => {

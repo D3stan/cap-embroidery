@@ -77,11 +77,11 @@ export function mount(ctx: Ctx): void {
     }
   }
   async function removeFont(): Promise<void> {
-    const target = d(), prev = target.assets().font, before = target.get().fontId;
+    const target = d();
     await target.setAssets({ font: null });
     target.set({ fontId: DEFAULTS.fontId });
     refresh();
-    toast.show({ msg: 'Font removed', action: prev ? { label: 'Undo', run: () => void target.setAssets({ font: prev }).then(() => { target.set({ fontId: before }); refresh(); }) } : undefined });
+    toast.show({ msg: 'Font removed', action: { label: 'Undo', run: () => ctx.cmd.emit('undo') } });
   }
 
   function refresh(): void {
@@ -102,14 +102,6 @@ export function mount(ctx: Ctx): void {
     if (!attached.has(t)) { attached.add(t); t.onReport(() => d() === t && refresh()); }
     refresh();
   }
-  try { attach(); } catch { /* engine not ready (unit harness); first report refreshes */ }
+  attach();
   store.subscribe((s, prev) => { if (s.compare?.editing !== prev.compare?.editing || !s.compare !== !prev.compare) attach(); });
-
-  // keyboard mode: stage forced to Artwork while this field has the keyboard, restored on blur
-  let stageBefore: 'artwork' | '3d' | null = null;
-  store.subscribe((s, prev) => {
-    if (s.kb === prev.kb) return;
-    if (s.kb && document.activeElement === field) { stageBefore = s.stage; store.set({ stage: 'artwork' }); }
-    else if (!s.kb && stageBefore) { store.set({ stage: stageBefore }); stageBefore = null; }
-  });
 }
