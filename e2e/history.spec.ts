@@ -6,7 +6,7 @@ const capH = (page: Page) => page.evaluate(() => (window as unknown as W).__ctx.
 test('undo/redo: top bar buttons and keyboard', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/?next');
+  await page.goto('/');
   await expect(page.locator('#view canvas')).toBeVisible({ timeout: 20_000 });
   const undo = page.getByRole('button', { name: /^Undo/ }), redo = page.getByRole('button', { name: /^Redo/ });
   await expect(undo).toHaveAttribute('aria-disabled', 'true');

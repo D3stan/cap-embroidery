@@ -8,7 +8,7 @@ const shot = async (page: Page, info: TestInfo, name: string) => {
 };
 const wide = (info: TestInfo) => info.project.name.startsWith('desktop');
 const ready = async (page: Page) => {
-  await page.goto('/?next');
+  await page.goto('/');
   await expect(page.locator('.shell')).toBeVisible();
   await expect(page.locator('#view canvas')).toBeVisible({ timeout: 30_000 }); // three.js chunk + model, slow on a busy machine
   await expect(page.locator('.stage .pill[data-kind]').first()).not.toHaveAttribute('data-kind', 'checking', { timeout: 15_000 });
@@ -82,7 +82,7 @@ test('pill tap opens the Check tool (compact)', async ({ page }, info) => {
 
 test('loading: skeleton with Artwork on it, controls usable', async ({ page }, info) => {
   await page.route('**/models/cap.glb', () => {}); // never answers
-  await page.goto('/?next');
+  await page.goto('/');
   await expect(page.locator('.stage')).toHaveAttribute('data-mode', 'skel');
   await expect(page.locator('.stage__skel')).toBeVisible();
   await expect(page.locator('.art__canvas')).toBeVisible();
@@ -97,7 +97,7 @@ test('no WebGL: Artwork full size, note, no 3D toggle or View', async ({ page },
       return /webgl/.test(t) ? null : (get as (...x: unknown[]) => unknown).call(this, t, ...a);
     } as typeof get;
   });
-  await page.goto('/?next');
+  await page.goto('/');
   await expect(page.locator('.stage')).toHaveAttribute('data-scene', 'failed', { timeout: 15_000 });
   await expect(page.locator('.stage')).toHaveAttribute('data-mode', 'artwork');
   await expect(page.locator('.stage__note')).toHaveText("3D preview isn't available in this browser. Everything else works.");

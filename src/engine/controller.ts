@@ -67,11 +67,10 @@ export function toArtwork(f: Finding, l: Layout, lg: LogoAsset | null): Finding 
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** `flat` is the legacy v0.1 artwork element (removed in U16); the new UI owns its canvases via `drawFlat`. */
-export const createEngine = (view: HTMLElement, initial: DesignState, flat?: HTMLElement): Promise<EngineX> =>
-  build(view, initial, flat);
+export const createEngine = (view: HTMLElement, initial: DesignState): Promise<EngineX> =>
+  build(view, initial);
 
-async function build(view: HTMLElement | null, initial: DesignState, flat?: HTMLElement, sub?: Sub): Promise<EngineX> {
+async function build(view: HTMLElement | null, initial: DesignState, sub?: Sub): Promise<EngineX> {
   const fontKey = sub ? {} : undefined; // own custom-font slot for B
   let held = !!sub, destroyed = false;
   let state = clamp(initial);
@@ -106,9 +105,6 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
   let changePending = false; // fired from step(), once the change is laid out and painted
 
   const colorCv = document.createElement('canvas'), bumpCv = document.createElement('canvas');
-  const flatCv = document.createElement('canvas');
-  flatCv.style.cssText = 'max-width:100%;height:auto';
-  flat?.replaceChildren(flatCv);
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
 
   const effLogo = (s: DesignState) => logo ?? (s.logoSize > 0 ? STAR : null);
@@ -159,13 +155,6 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
   const scheduleStitch = () => { setStatus({ checking: true }); jobId++; /* drops results of jobs in flight */ clearTimeout(stitchTimer); stitchTimer = setTimeout(runStitch, 400); };
 
   // ---- pipeline ----
-  const flatUpdate = () => {
-    if (!flat) return;
-    if (flatCv.width !== colorCv.width || flatCv.height !== colorCv.height) { flatCv.width = colorCv.width; flatCv.height = colorCv.height; }
-    const g = flatCv.getContext('2d')!;
-    g.clearRect(0, 0, flatCv.width, flatCv.height);
-    g.drawImage(colorCv, 0, 0);
-  };
   const pushDecal = (s: DesignState, l: Layout) => {
     if (!scene) return;
     if (bumpDirty) { paint(l, usedLogo, s, ppmFor(l), 'bump', bumpCv); bumpDirty = false; }
@@ -233,9 +222,7 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
     if (jobs.colors) {
       paint(l, lg, s, ppmFor(l), 'color', colorCv);
       inkCache = null;
-      flatUpdate();
     }
-    if (flat) flat.style.background = s.capColor; // thread colours need the cap behind them to be visible
     // the 3D side is optional: a throwing scene must not stop the check (the next change retries the push)
     if (scene && decalGeometry) {
       try {
@@ -324,7 +311,7 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
       const slot = sc?.addSlot() ?? null;
       let e: EngineX;
       try {
-        e = await build(null, b.state, undefined, {
+        e = await build(null, b.state, {
           scene: Promise.resolve(slot),
           parentStatus: (cb) => engine.onStatus(cb),
           init: async (x) => { x.setLogo(b.logo); if (b.font) await x.setCustomFont(b.font); },

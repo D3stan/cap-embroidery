@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 // small Montserrat letters: x-height, thin strokes, holes, merging (4 cards), all with one-tap fixes
-const FAILING = '/?next#f=montserrat&w=500&h=3.4';
+const FAILING = '/#f=montserrat&w=500&h=3.4';
 
 const open = async (page: Page, q: string) => {
   await page.goto(q);
@@ -49,7 +49,7 @@ test('check: failing design, fixes applied one by one and undone', async ({ page
 });
 
 test('check: passing design shows Get files and no badge', async ({ page }) => {
-  await open(page, '/?next#h=6&f=montserrat&w=500&i=0');
+  await open(page, '/#h=6&f=montserrat&w=500&i=0');
   await expect(page.locator('#panel-check .check__headline')).toHaveText('Ready to stitch');
   await expect(page.locator('#panel-check .check__primary')).toBeVisible();
   await expect(page.locator('.tab__badge')).toBeHidden();

@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
     (window as any).__vv = vv;
   });
   await page.exposeFunction('__errors', () => errors);
-  await page.goto('/?next');
+  await page.goto('/');
   await expect(page.locator('#view canvas')).toBeVisible({ timeout: 30_000 });
 });
 test.afterEach(async ({ page }) => expect(await page.evaluate(() => (window as any).__errors())).toEqual([]));

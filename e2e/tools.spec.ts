@@ -9,7 +9,7 @@ expect.configure({ timeout: 20_000 }); // software WebGL is slow on busy machine
 async function open(page: Page, tab: string): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/?next');
+  await page.goto('/');
   await expect(page.locator('#view canvas')).toBeVisible();
   await page.getByRole('tab', { name: tab }).click();
   await expect(page.locator(`#panel-${tab.toLowerCase()}`)).toBeVisible();

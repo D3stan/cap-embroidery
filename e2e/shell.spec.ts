@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const open = async (page: Page, q = '/?next') => {
+const open = async (page: Page, q = '/') => {
   await page.goto(q);
   await expect(page.locator('.shell')).toBeVisible();
   await expect(page.locator('#view canvas')).toBeVisible();
@@ -10,12 +10,6 @@ const noScroll = (page: Page) =>
     const d = document.scrollingElement!;
     return d.scrollHeight <= innerHeight && d.scrollWidth <= innerWidth;
   });
-
-test('legacy UI is unchanged without ?next', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('#controls')).toBeVisible();
-  await expect(page.locator('.shell')).toHaveCount(0);
-});
 
 test('shell: no document scroll, roles, tabs by keyboard, no errors', async ({ page }, info) => {
   const errors: string[] = [];
