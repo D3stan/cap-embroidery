@@ -5,6 +5,7 @@ import type { BundleFile } from '../src/engine/types';
 import { createStore } from '../src/ui/store';
 import { mount, zipFiles } from '../src/ui/sheets/getFiles';
 import type { Cmd, Ctx } from '../src/ui/types';
+import { stubApp, stubEngine } from './helpers';
 
 const files = (mockup = true): BundleFile[] => [
   { name: 'a-artwork.svg', blob: new Blob(['<svg/>']), main: true },
@@ -17,14 +18,13 @@ const files = (mockup = true): BundleFile[] => [
 function setup(o: { text?: string; mockup?: boolean } = {}) {
   document.body.innerHTML = '<button class="topbar__btn--primary">Get files</button>';
   const on = new Map<Cmd, (a?: unknown) => void>();
+  const engine = stubEngine({ state: { text: o.text ?? 'Hi' } });
+  engine.exports.bundle = async () => files(o.mockup);
+  engine.exports.specText = () => 'spec text';
   const ctx = {
     store: createStore(),
     cmd: { on: (c: Cmd, f: (a?: unknown) => void) => void on.set(c, f), emit: (c: Cmd, a?: unknown) => on.get(c)?.(a) },
-    engine: {
-      get: () => ({ text: o.text ?? 'Hi' }), onReport: () => {},
-      exports: { bundle: async () => files(o.mockup), specText: () => 'spec text' },
-    },
-    app: { hasLogo: () => false },
+    engine, app: stubApp(),
   } as unknown as Ctx;
   mount(ctx);
   return ctx;
