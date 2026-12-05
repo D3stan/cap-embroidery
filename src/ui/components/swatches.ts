@@ -46,7 +46,7 @@ export function createSwatches(o: { label: string; value: string; onChange(hex: 
   cells.forEach((c) => c.btn.addEventListener('click', () => commit(c.p.hex)));
   custom.btn.addEventListener('click', () => picker.click());
   picker.addEventListener('change', () => commit(picker.value.toUpperCase()));
-  grid.addEventListener('keydown', radioKeys(() => all, (i) => (i < cells.length ? commit(cells[i]!.p.hex) : picker.click())));
+  grid.addEventListener('keydown', radioKeys(() => all, (i) => { if (i < cells.length) commit(cells[i]!.p.hex); } /* Custom: focus only, Enter/Space opens the picker */));
   paint();
   return { el, set(hex) { cur = hex; paint(); }, refresh: paint, destroy() { el.remove(); } };
 }

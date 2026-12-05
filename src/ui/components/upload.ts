@@ -1,5 +1,6 @@
 import { h } from '../dom';
 import { icon } from '../icons';
+import { createSpinner } from './spinner';
 import './upload.css';
 
 let uid = 0;
@@ -16,6 +17,8 @@ export function createUpload(o: {
   const err = h('p', { class: 'upload__error', role: 'alert' });
   const el = h('div', { class: 'upload', dataset: { state: 'idle', compact: o.compact ? 'true' : 'false' } }, input, tile, busy, done, err);
 
+  const noun = o.title.replace(/^(add|upload)\s+(your\s+|a\s+)?/i, '') || o.title; // "Add your logo" -> "logo"
+  let hasDone = false;
   const nameEl = (name: string): HTMLElement => { // middle ellipsis: head shrinks, last 8 chars stay
     const cut = Math.max(name.lastIndexOf('.') - 4, name.length - 10, 0);
     return h('span', { class: 'upload__name', title: name }, h('span', { class: 'upload__head' }, name.slice(0, cut)), h('span', { class: 'upload__tail' }, name.slice(cut)));
@@ -25,7 +28,7 @@ export function createUpload(o: {
   const take = async (f: File | undefined): Promise<void> => {
     input.value = '';
     if (!f) return;
-    try { await o.onFile(f); } catch (e) { if (el.dataset.state !== 'error') api.setError(e instanceof Error && e.message ? e.message : 'Could not read that file'); }
+    try { await o.onFile(f); } catch (e) { if (!err.textContent) api.setError(e instanceof Error && e.message ? e.message : 'Could not read that file'); }
   };
   input.addEventListener('change', () => void take(input.files?.[0]));
 
@@ -39,20 +42,25 @@ export function createUpload(o: {
   const api = {
     el,
     setBusy(name: string) {
-      err.textContent = ''; busy.replaceChildren(h('span', { class: 'upload__spinner', 'aria-hidden': 'true' }), nameEl(name)); state('busy');
+      err.textContent = ''; busy.replaceChildren(createSpinner().el, nameEl(name)); state('busy');
     },
     setDone(d: { name: string; meta: string; thumb?: string } | null) {
       err.textContent = '';
+      hasDone = !!d; el.removeAttribute('data-error');
       if (!d) { state('idle'); return; }
-      const rep = h('button', { type: 'button', class: 'upload__btn', onclick: () => input.click() }, 'Replace');
+      const rep = h('button', { type: 'button', class: 'upload__btn', 'aria-label': `Replace ${noun}`, onclick: () => input.click() }, 'Replace');
       done.replaceChildren(
         h('span', { class: 'upload__thumb' }, d.thumb ? h('img', { src: d.thumb, alt: '' }) : null),
         h('span', { class: 'upload__info' }, nameEl(d.name), h('span', { class: 'upload__meta' }, d.meta)),
         rep);
-      if (o.onRemove) done.append(h('button', { type: 'button', class: 'upload__btn', onclick: () => o.onRemove!() }, 'Remove'));
+      if (o.onRemove) done.append(h('button', { type: 'button', class: 'upload__btn', 'aria-label': `Remove ${noun}`, onclick: () => o.onRemove!() }, 'Remove'));
       state('done');
     },
-    setError(m: string | null) { err.textContent = m ?? ''; state(m ? 'error' : 'idle'); },
+    // A failed Replace keeps the done view: message + fail border only.
+    setError(m: string | null) {
+      err.textContent = m ?? ''; el.toggleAttribute('data-error', !!m);
+      state(hasDone ? 'done' : m ? 'error' : 'idle');
+    },
     destroy() { el.remove(); },
   };
   return api;

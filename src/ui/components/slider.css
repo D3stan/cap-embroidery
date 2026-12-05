@@ -23,7 +23,7 @@
   -webkit-touch-callout: none;
 }
 .slider__step:active:not(:disabled) { transform: scale(0.97); }
-.slider__step:disabled { opacity: 0.35; cursor: default; }
+.slider__step:disabled, .slider__step[aria-disabled='true'] { opacity: 0.35; cursor: default; }
 .slider__ctl { position: relative; flex: 1; min-width: 0; height: var(--tap); }
 
 .slider__range {

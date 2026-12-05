@@ -15,7 +15,7 @@ export function createSlider(o: {
 
   const range = h('input', { type: 'range', class: 'slider__range', min: o.min, max: o.max, step: o.step, 'aria-labelledby': `${id}-l` });
   const lab = h('span', { class: 'slider__label', id: `${id}-l` }, o.label);
-  const val = h('button', { type: 'button', class: 'slider__value', 'aria-label': `Edit ${o.label.toLowerCase()}` });
+  const val = h('button', { type: 'button', class: 'slider__value' });
   const head = h('div', { class: 'slider__head' }, lab, val);
   const stepBtn = (dir: 1 | -1) => h('button', { type: 'button', class: 'slider__step', 'aria-label': `${dir > 0 ? 'Increase' : 'Decrease'} ${o.label.toLowerCase()}` });
   const dec = stepBtn(-1), inc = stepBtn(1);
@@ -32,7 +32,10 @@ export function createSlider(o: {
     range.style.setProperty('--p', String((cur - o.min) / (o.max - o.min)));
     range.setAttribute('aria-valuetext', o.valuetext(cur));
     if (!editing) val.textContent = o.format(cur);
-    dec.disabled = disabled || cur <= o.min; inc.disabled = disabled || cur >= o.max;
+    val.setAttribute('aria-label', `${o.label} ${o.format(cur)}, edit`); // visible text stays in the name (WCAG 2.5.3)
+    dec.disabled = inc.disabled = disabled;
+    // at a bound: aria-disabled keeps focus (a native disabled button would drop it mid-hold)
+    dec.setAttribute('aria-disabled', String(cur <= o.min)); inc.setAttribute('aria-disabled', String(cur >= o.max));
   };
 
   // Native range: input per move, change at the end of the gesture (one undo step).
@@ -53,6 +56,7 @@ export function createSlider(o: {
     if (moved) { moved = false; o.onCommit(cur); }
   };
   const nudge = (dir: 1 | -1): boolean => {
+    if (disabled) return false;
     const next = snap(cur + dir * o.step);
     if (next === cur) return false;
     cur = next; moved = true; paint(); o.onInput(cur);
@@ -60,7 +64,7 @@ export function createSlider(o: {
   };
   for (const [btn, dir] of [[dec, -1], [inc, 1]] as const) {
     btn.addEventListener('pointerdown', (e) => {
-      if (e.button > 0 || btn.disabled) return;
+      if (e.button > 0 || btn.disabled || btn.getAttribute('aria-disabled') === 'true') return;
       nudge(dir);
       hold = window.setTimeout(() => { repeat = window.setInterval(() => { if (!nudge(dir)) stop(); }, HOLD_EVERY); }, HOLD_DELAY);
     });

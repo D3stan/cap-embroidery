@@ -54,15 +54,24 @@ describe('slider', () => {
     for (let i = 0; i < 5; i++) key(range, 'PageUp');
     expect(range.value).toBe('12');
   });
+  it('value button name contains its visible text', () => {
+    const { val, s } = slider();
+    expect(val.getAttribute('aria-label')).toBe('Letter height 7.8 mm, edit');
+    s.set(9);
+    expect(val.getAttribute('aria-label')).toBe('Letter height 9.0 mm, edit');
+  });
   it('steppers: aria-label, click, disabled at the bounds', () => {
     const { dec, inc, log, s, range } = slider({ value: 11.9 });
     expect(inc.getAttribute('aria-label')).toBe('Increase letter height');
     expect(dec.getAttribute('aria-label')).toBe('Decrease letter height');
     inc.click();
     expect(log).toEqual(['i12', 'c12']);
-    expect(inc.disabled).toBe(true);
+    expect(inc.getAttribute('aria-disabled')).toBe('true');
+    expect(inc.disabled).toBe(false); // stays focusable
+    inc.click();
+    expect(log).toEqual(['i12', 'c12']);
     s.set(4);
-    expect(dec.disabled).toBe(true);
+    expect(dec.getAttribute('aria-disabled')).toBe('true');
     expect(range.value).toBe('4');
   });
   it('holding a stepper repeats after 400 ms every 80 ms and commits once', () => {
@@ -235,6 +244,17 @@ describe('swatches', () => {
     expect(custom.getAttribute('aria-checked')).toBe('true');
     expect(custom.getAttribute('aria-label')).toBe('Custom #A1B2C3');
   });
+  it('arrowing onto Custom only focuses it; Enter/Space click opens the picker', () => {
+    const { s, radios, log } = mk();
+    const picker = s.el.querySelector<HTMLInputElement>('input[type=color]')!;
+    const open = vi.spyOn(picker, 'click');
+    radios[23]!.focus(); key(radios[23]!, 'ArrowRight');
+    expect(document.activeElement).toBe(radios[24]);
+    expect(open).not.toHaveBeenCalled();
+    expect(log).toEqual([]);
+    radios[24]!.click();
+    expect(open).toHaveBeenCalledTimes(1);
+  });
   it('warns when thread and cap are too close', () => {
     const { note, s } = mk('#F3EAD3', '#FFFFFF');
     expect(note.hidden).toBe(false);
@@ -286,6 +306,19 @@ describe('upload', () => {
     expect(u.el.dataset.state).toBe('error');
     u.setError(null);
     expect(u.el.dataset.state).toBe('idle');
+  });
+  it('a failed Replace keeps the done view, adding only the message and fail border', () => {
+    const { u } = mk();
+    u.setDone({ name: 'logo.svg', meta: 'SVG' });
+    expect(u.el.querySelector('.upload__btn')!.getAttribute('aria-label')).toBe('Replace logo');
+    expect(u.el.querySelectorAll('.upload__btn')[1]!.getAttribute('aria-label')).toBe('Remove logo');
+    u.setError('Use an SVG or a PNG under 10 MB');
+    expect(u.el.dataset.state).toBe('done');
+    expect(u.el.hasAttribute('data-error')).toBe(true);
+    expect(u.el.querySelector('[role=alert]')!.textContent).toContain('10 MB');
+    u.setError(null);
+    expect(u.el.hasAttribute('data-error')).toBe(false);
+    expect(u.el.dataset.state).toBe('done');
   });
   it('a rejecting onFile surfaces as an error instead of an unhandled rejection', async () => {
     const { u, input } = mk(async () => { throw new Error('Too big'); });

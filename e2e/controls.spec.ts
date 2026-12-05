@@ -50,7 +50,7 @@ test('slider: native range, aria-valuetext with units, keyboard, steppers, typed
   await page.getByRole('button', { name: 'Decrease letter height' }).click();
   await expect(range).toHaveAttribute('aria-valuetext', 'Letter height 8.8 millimetres');
 
-  await page.getByRole('button', { name: 'Edit letter height' }).click();
+  await page.getByRole('button', { name: /^Letter height 8\.8 mm, edit$/ }).click();
   const field = page.locator('.slider__input');
   await expect(field).toBeFocused();
   expect(await field.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16); // no iOS zoom
@@ -58,7 +58,7 @@ test('slider: native range, aria-valuetext with units, keyboard, steppers, typed
   await field.fill('99');
   await page.keyboard.press('Enter');
   await expect(range).toHaveAttribute('aria-valuetext', 'Letter height 12.0 millimetres');
-  await expect(page.getByRole('button', { name: 'Increase letter height' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Increase letter height' })).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('slider: dragging the thumb fires input then one commit', async ({ page }) => {
@@ -108,7 +108,7 @@ test('upload: states, drop target and error alert', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Busy' }).click();
   await expect(tile).toHaveAttribute('aria-busy', 'true');
   await page.getByRole('button', { name: 'Done' }).click();
-  await expect(tile.getByRole('button', { name: 'Replace' })).toBeVisible();
+  await expect(tile.getByRole('button', { name: 'Replace logo' })).toBeVisible();
   await tile.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `shots/controls-upload-done-${info.project.name}.png` });
   await page.getByRole('button', { name: 'Error' }).click();

@@ -3,7 +3,16 @@
   position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr);
   min-height: var(--tap); background: var(--surface-2); border-radius: var(--r-sm); isolation: isolate;
 }
-.segmented[data-glass='true'] { background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-radius: var(--r-pill); }
+.segmented[data-glass='true'] { background: none; border-radius: var(--r-pill); }
+/* 36 px visual pill, 44 px hit: options stay 44 tall, the glass is painted 4 px in */
+.segmented[data-glass='true']::before {
+  content: ''; position: absolute; inset: 4px 0; z-index: -1; border-radius: var(--r-pill); background: var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); box-shadow: var(--shadow-1);
+}
+.segmented[data-glass='true'] .segmented__ind { top: 6px; bottom: 6px; left: 2px; width: calc((100% - 4px) / var(--n)); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .segmented[data-glass='true']::before { background: var(--surface); } }
+@media (prefers-reduced-transparency: reduce) { .segmented[data-glass='true']::before { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+html[data-lowend] .segmented[data-glass='true']::before { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .segmented__ind {
   position: absolute; z-index: -1; top: var(--seg-gap); bottom: var(--seg-gap); left: var(--seg-gap);
   width: calc((100% - 2 * var(--seg-gap)) / var(--n));
