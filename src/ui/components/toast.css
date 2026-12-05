@@ -14,7 +14,7 @@
   transition: opacity 150ms ease-out, transform 150ms ease-out;
 }
 .toast[data-open] { opacity: 1; transform: none; transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out); }
-.toast__msg { padding: var(--sp-3) 0; }
+.toast__msg { padding: var(--sp-3) 0; min-width: 0; overflow-wrap: anywhere; } /* design names in messages can be unbreakable */
 .toast__btn {
   flex: none; min-width: var(--tap); height: var(--tap); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-sm);
   background: none; color: var(--inverse-accent); font-size: var(--fs-body); font-weight: var(--fw-semibold);

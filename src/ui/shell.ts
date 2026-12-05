@@ -31,8 +31,7 @@ export function createShell(root: HTMLElement): Shell {
   const panel = h('section', { class: 'panel', 'aria-label': 'Tool options' },
     handle, panelHeader, h('div', { class: 'panel__body' }, ...TOOLS.map((t) => panels[t])));
   const el = h('div', { class: 'shell' },
-    h('h1', { class: 'sr-only' }, 'Cap Embroidery'),
-    h('header', { class: 'topbar' }),
+    h('header', { class: 'topbar' }, h('h1', { class: 'sr-only' }, 'Cap Embroidery')),
     stage,
     h('div', { class: 'compare-strip', hidden: true }),
     panel,

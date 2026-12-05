@@ -76,7 +76,8 @@ html, body { overflow: hidden; overscroll-behavior: none; height: 100%; }
   }
   .aside { display: block; grid-area: aside; background: var(--bg); overflow-y: auto; padding: var(--sp-4); border-left: 1px solid var(--line); }
 }
-@media (max-height: 500px) and (orientation: landscape) {
+/* touch only: a desktop at 200 % zoom is also short and wide, and must keep its tools */
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
   .shell {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     grid-template-rows: calc(var(--topbar-h) + env(safe-area-inset-top, 0px)) minmax(0, 1fr);

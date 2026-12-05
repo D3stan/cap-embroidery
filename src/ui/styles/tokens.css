@@ -52,7 +52,7 @@
   --chip-h: 36px;           /* visual; hit area padded to 44 */
   --topbar-h: 52px;
   --tabbar-h: 56px;
-  --handle-h: 20px;
+  --handle-h: 24px;
   --rail-w: 72px;
   --left-w: 360px;          /* desktop rail + tool */
   --aside-w: 320px;         /* desktop check column */

@@ -1,5 +1,5 @@
 .topbar__row { height: var(--topbar-h); display: flex; align-items: center; gap: 2px; padding: 0 6px 0 8px; }
-.topbar__title { display: flex; flex-direction: column; min-width: 0; max-width: calc(100% - 228px); }
+.topbar__title { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; }
 .topbar__name {
   display: flex; align-items: center; gap: 4px; height: var(--tap); padding: 0 8px; margin-left: -8px; min-width: 0;
   border: 0; border-radius: var(--r-sm); background: none;
@@ -25,6 +25,11 @@
 .topbar__btn--plain { background: none; color: var(--text); }
 @media (hover: hover) and (pointer: fine) {
   .topbar__icon:hover, .topbar__name:hover, .topbar__btn--plain:hover { background: var(--surface-2); }
+}
+/* 320 px: give the design name room (icon buttons keep their 44 px target) */
+@media (max-width: 359.98px) {
+  .topbar__row { padding: 0 2px 0 8px; gap: 0; }
+  .topbar__btn { padding: 0 10px; margin-left: 2px; }
 }
 @media (min-width: 1200px) {
   .topbar__wide { display: inline-block; }

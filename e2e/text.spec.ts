@@ -114,7 +114,8 @@ test('keyboard open: only field + quick picks, pinned to the bottom, stage on Ar
 
 test('custom font: upload, shows first, weights replaced by a note, remove with undo', async ({ page }) => {
   await chooseFont(page, FONT);
-  await expect.poll(async () => (await state(page)).fontId).toBe('custom');
+  // CI's software GL can stall the page ~8 s after an upload; the font is applied, the poll just waits longer
+  await expect.poll(async () => (await state(page)).fontId, { timeout: 30_000 }).toBe('custom');
   const card = page.getByRole('radio', { name: /^Pacifico Regular/ });
   await expect(card).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.fp__item').first().getByRole('radio')).toHaveAttribute('aria-label', /^Pacifico Regular/);
@@ -127,7 +128,7 @@ test('custom font: upload, shows first, weights replaced by a note, remove with 
   expect((await state(page)).fontId).toBe('charis');
   await expect(page.getByRole('radio', { name: /^Pacifico Regular/ })).toHaveCount(0);
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
-  await expect.poll(async () => (await state(page)).fontId).toBe('custom');
+  await expect.poll(async () => (await state(page)).fontId, { timeout: 30_000 }).toBe('custom');
 });
 
 test('a file that is not a font shows an error toast', async ({ page }) => {
