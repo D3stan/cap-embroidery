@@ -1,22 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
-import { createServer, type ViteDevServer } from 'vite';
 
-// The dev-only hooks (`window.__capEngine`, `window.__cap.draw`) do not exist in the production build that the
-// shared webServer serves, so this spec runs its own Vite dev server (random port, one per worker).
-let server: ViteDevServer, url = '';
-test.beforeAll(async () => {
-  server = await createServer({ server: { port: 0, strictPort: false }, logLevel: 'silent' });
-  await server.listen();
-  url = `http://localhost:${(server.httpServer!.address() as { port: number }).port}/`;
-});
-test.afterAll(async () => { await server.close(); });
-
+// The hooks (`window.__capEngine`, `window.__cap.draw`) exist only in the e2e build (VITE_DEV_PAGES=1, see playwright.config.ts).
 const B = { capColor: '#c8102e', text: 'Cap B', textColor: '#00ff55', logoColor: '#00ff55' };
 
 async function setup(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(url);
+  await page.goto('/');
   await page.waitForFunction(() => (window as any).__capEngine && (window as any).__cap, null, { timeout: 60_000 });
   // pixel probes read the WebGL canvas in the same task as a render (no preserveDrawingBuffer)
   await page.evaluate(() => {
@@ -61,8 +51,9 @@ async function setup(page: Page) {
     e.setView('front');
     await e.compare.start({ state: { ...e.get(), ...b }, logo: null, font: null });
   }, B);
-  // let both slots lay out, paint and push their decals
-  await page.waitForFunction(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
+  // wait until B's decal is painted in its half (green thread colour only exists in B), then switch modes freely
+  await page.evaluate(() => { (window as any).__capEngine.compare.setMode('side'); });
+  await page.waitForFunction(() => { const w = window as any; return w.__green(w.__snap(), 0, 0, 1, 1) > 50; }, null, { timeout: 30_000 });
   return errors;
 }
 const mode = (page: Page, m: string, extra = '') =>
@@ -99,13 +90,13 @@ test('side by side: B only in its own half', async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-test('ghost: B shows over A at 0.1 / 0.5 / 0.9, stable, no z-fight, monotonic', async ({ page }, info) => {
+test('ghost: B shows over A at 0.1 / 0.2 / 0.5 / 0.9, stable, no z-fight, monotonic', async ({ page }, info) => {
   const errors = await setup(page);
   // baseline = B invisible (ghost 0): every opacity must differ from it, and more opacity = more change
   await mode(page, 'ghost', 'c.setGhost(0)');
   await page.evaluate(() => { (window as any).__base = (window as any).__snap(); });
   const diffs: number[] = [];
-  for (const o of [0.1, 0.5, 0.9]) {
+  for (const o of [0.1, 0.2, 0.5, 0.9]) {
     await mode(page, 'ghost', `c.setGhost(${o})`);
     const [d, stable] = await page.evaluate(() => {
       const w = window as any, a = w.__snap(), b = w.__snap();
@@ -116,12 +107,12 @@ test('ghost: B shows over A at 0.1 / 0.5 / 0.9, stable, no z-fight, monotonic', 
     await page.screenshot({ path: `shots/e2-ghost-${String(o).replace('.', '')}-${info.project.name}.png` });
   }
   expect(diffs[0]).toBeGreaterThan(20);
-  expect(diffs[1]).toBeGreaterThanOrEqual(diffs[0]!);
-  expect(diffs[2]).toBeGreaterThanOrEqual(diffs[1]!);
+  for (let i = 1; i < diffs.length; i++) expect(diffs[i]).toBeGreaterThanOrEqual(diffs[i - 1]!);
   expect(errors).toEqual([]);
 });
 
 test('screenshot renders A alone and matches single mode; frame timings', async ({ page }) => {
+  test.setTimeout(120_000); // SwiftShader draws are slow with four workers
   const errors = await setup(page);
   const sig = (p: Page) => p.evaluate(async () => {
     const buf = await (await (window as any).__capEngine.exports.mockup()).arrayBuffer();
@@ -131,8 +122,8 @@ test('screenshot renders A alone and matches single mode; frame timings', async 
   const ms = (p: Page) => p.evaluate(() => {
     const w = window as any, gl = w.__cap.renderer.getContext(), px = new Uint8Array(4);
     const t = performance.now();
-    for (let i = 0; i < 20; i++) { w.__cap.draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
-    return (performance.now() - t) / 20;
+    for (let i = 0; i < 8; i++) { w.__cap.draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+    return (performance.now() - t) / 8;
   });
   const t: Record<string, number> = {};
   await mode(page, 'wipe');

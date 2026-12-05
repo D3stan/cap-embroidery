@@ -56,7 +56,7 @@ describe('compare engine (fake scene)', () => {
     terminate() { this.terminated = true; }
   }
 
-  it('start/stop: own decal + cap colour, own worker, clamped setters, stop cleans up', async () => {
+  async function load() {
     vi.resetModules();
     vi.stubGlobal('Worker', FakeWorker);
     const canvas = () => ({ width: 4, height: 4, getContext: () => ({ getImageData: () => ({ data: new Uint8ClampedArray(64) }) }) });
@@ -73,16 +73,25 @@ describe('compare engine (fake scene)', () => {
       setCapColor: (h: string) => calls.push(`${id}:cap:${h}`), setDecal: () => calls.push(`${id}:decal`),
     });
     let disposed = 0;
+    const hooks: { onAdd?: () => void } = {};
     vi.doMock('../src/engine/scene', () => ({
       initScene: async () => ({
         ...mkSlot('A'), setView() {}, screenshot: async () => new Blob(), setCompare: (c: unknown) => cmp.push(c),
-        addSlot: () => ({ ...mkSlot('B'), dispose: () => { disposed++; } }),
+        addSlot: () => { hooks.onAdd?.(); return { ...mkSlot('B'), dispose: () => { disposed++; } }; },
       }),
     }));
     const { createEngine } = await import('../src/engine/controller');
     const A = await createEngine(document.createElement('div'), DEFAULTS);
-    const B = await A.compare.start({ state: { ...DEFAULTS, capColor: '#ff0000', text: 'B' }, logo: null, font: null });
+    return { A, calls, cmp, hooks, disposed: () => disposed };
+  }
+  const start = (A: Awaited<ReturnType<typeof load>>['A'], extra = {}) =>
+    A.compare.start({ state: { ...DEFAULTS, capColor: '#ff0000', text: 'B' }, logo: null, font: null, ...extra });
+
+  it('start/stop: own decal + cap colour, own worker, clamped setters, stop cleans up', async () => {
+    const { A, calls, cmp, disposed } = await load();
+    const B = await start(A);
     expect(A.compare.b).toBe(B);
+    expect('exports' in B).toBe(false);
     expect(B.get().text).toBe('B'); expect(A.get().text).toBe(DEFAULTS.text);
     await vi.waitFor(() => expect(calls).toContain('B:cap:#ff0000'));
     expect(calls).toContain('A:decal'); expect(calls).toContain('B:decal');
@@ -90,8 +99,29 @@ describe('compare engine (fake scene)', () => {
     expect(cmp.at(-1)).toEqual({ mode: 'ghost', split: 1, ghost: 0 });
     await vi.waitFor(() => expect(workers.length).toBe(2), { timeout: 3000 }); // one stitch worker per slot
     A.compare.stop();
-    expect(A.compare.b).toBeNull(); expect(disposed).toBe(1); expect(cmp.at(-1)).toBeNull();
+    expect(A.compare.b).toBeNull(); expect(disposed()).toBe(1); expect(cmp.at(-1)).toBeNull();
     expect(workers.some((w) => w.terminated)).toBe(true);
     vi.unstubAllGlobals();
+  });
+
+  it('stop() during an in-flight start cancels it and frees its slot', async () => {
+    const { A, hooks, disposed } = await load();
+    hooks.onAdd = () => A.compare.stop(); // lands while B is being built
+    await expect(start(A)).rejects.toThrow('compare cancelled');
+    expect(A.compare.b).toBeNull(); expect(disposed()).toBe(1);
+  });
+
+  it('overlapping starts: only the last one survives', async () => {
+    const { A, disposed } = await load();
+    const p1 = start(A), p2 = start(A);
+    const r1 = expect(p1).rejects.toThrow('compare cancelled');
+    const b2 = await p2; await r1;
+    expect(A.compare.b).toBe(b2); expect(disposed()).toBe(1);
+  });
+
+  it('a failed start disposes its slot', async () => {
+    const { A, disposed } = await load();
+    await expect(start(A, { font: { bytes: new ArrayBuffer(8), name: 'bad' } })).rejects.toThrow();
+    expect(A.compare.b).toBeNull(); expect(disposed()).toBe(1);
   });
 });

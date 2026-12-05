@@ -11,8 +11,9 @@ export const ghostMat = (o: number): { opacity: number; alphaTest: number } => {
   return { opacity, alphaTest: Math.max(0.01, 0.35 * opacity) };
 };
 
-export const wipeRects = (w: number, h: number, split: number): [Rect, Rect] => {
-  const x = clamp01(split) * w;
+/** The divider is snapped to a device pixel so the two scissors never leave a seam or overlap. */
+export const wipeRects = (w: number, h: number, split: number, dpr = 1): [Rect, Rect] => {
+  const x = Math.round(clamp01(split) * w * dpr) / dpr;
   return [{ x: 0, y: 0, w: x, h }, { x, y: 0, w: w - x, h }];
 };
 

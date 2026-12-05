@@ -1,6 +1,6 @@
 import {
   BufferGeometry, CanvasTexture, DirectionalLight, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping,
-  PMREMGenerator, Color, PerspectiveCamera, PropertyBinding, Scene, SRGBColorSpace, Vector3, WebGLRenderer, Box3,
+  PMREMGenerator, Color, PerspectiveCamera, PropertyBinding, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, Box3,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -95,6 +95,7 @@ export async function initScene(
 
   // frame on demand: controls 'change' (and damping, which keeps firing it) schedules one render
   let queued = false;
+  const size = new Vector2();
   const showOnly = (s: Slot | null) => { for (const o of slots) if (o.mesh) o.mesh.visible = !s || o === s; };
   /** `r` scissors; `viewport` also maps the whole view into r (side by side). Wipe keeps the full viewport. */
   const pass = (s: Slot | null, r?: Rect, viewport = false) => {
@@ -107,10 +108,11 @@ export async function initScene(
   const draw = () => {
     const B = slots[1];
     if (!cmp || !B) { pass(slots[0]!); return; }
-    const w = el.clientWidth, h = el.clientHeight;
+    const { x: w, y: h } = renderer.getSize(size);
+    // ghost keeps A's cap colour: B contributes only its decal
     if (cmp.mode === 'ghost') { const a = ghostMat(cmp.ghost); B.mat.opacity = a.opacity; B.mat.alphaTest = a.alphaTest; showOnly(null); capMat.color.copy(slots[0]!.cap); renderer.render(scene, camera); return; }
     B.mat.opacity = 1; B.mat.alphaTest = 0.35;
-    const rects = cmp.mode === 'wipe' ? wipeRects(w, h, cmp.split) : sideRects(w, h);
+    const rects = cmp.mode === 'wipe' ? wipeRects(w, h, cmp.split, renderer.getPixelRatio()) : sideRects(w, h);
     const aspect = camera.aspect;
     renderer.setScissorTest(true);
     rects.forEach((r, i) => {
@@ -184,14 +186,15 @@ export async function initScene(
     requestRender();
   };
   setView('left');
-  if (import.meta.env.DEV) Object.assign(window, { __cap: { renderer, camera, controls, center, scene, draw } });
+  if (import.meta.env.DEV || import.meta.env.VITE_DEV_PAGES) Object.assign(window, { __cap: { renderer, camera, controls, center, scene, draw } });
 
-  const slotApi = (s: Slot): SlotScene => ({
+  const slotApi = (s: Slot, dead: () => boolean = () => false): SlotScene => ({
     maxTextureSize: renderer.capabilities.maxTextureSize,
     meridians,
-    setCapColor(hex) { s.cap.set(hex); requestRender(); },
-    markTexturesDirty: () => dirty(s),
+    setCapColor(hex) { if (dead()) return; s.cap.set(hex); requestRender(); },
+    markTexturesDirty: () => { if (!dead()) dirty(s); },
     setDecal(geo, color, bump) {
+      if (dead()) return; // a step of a stopped slot may still be in flight
       if (s.mesh) { scene.remove(s.mesh); s.mesh.geometry.dispose(); s.mesh = null; }
       // reuse textures while the canvases keep their size; a resized canvas needs a new texture
       const key = `${color.width}x${color.height}`;
@@ -220,10 +223,12 @@ export async function initScene(
     setView,
     addSlot() {
       const s = newSlot();
+      let dead = false;
       slots.push(s);
       return {
-        ...slotApi(s),
+        ...slotApi(s, () => dead),
         dispose() {
+          dead = true;
           if (s.mesh) { scene.remove(s.mesh); s.mesh.geometry.dispose(); }
           s.mat.map?.dispose(); s.mat.bumpMap?.dispose(); s.mat.dispose();
           slots.splice(slots.indexOf(s), 1);

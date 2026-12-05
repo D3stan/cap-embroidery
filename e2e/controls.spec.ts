@@ -1,20 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
-import { createServer, type ViteDevServer } from 'vite';
-
-// The gallery lives in dev/ and is not part of the production build, so serve it with a throwaway Vite dev server.
-let server: ViteDevServer, base = '';
-test.beforeAll(async () => {
-  server = await createServer({ logLevel: 'silent', server: { port: 0, host: '127.0.0.1' }, configFile: false });
-  await server.listen();
-  base = server.resolvedUrls!.local[0]!;
-});
-test.afterAll(async () => { await server.close(); });
-
 async function open(page: Page): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.goto(`${base}dev/controls.html`);
+  await page.goto('/dev/controls.html');
   await expect(page.locator('.slider').first()).toBeVisible();
   return errors;
 }

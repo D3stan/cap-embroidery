@@ -11,7 +11,7 @@ import { starPath } from './star';
 import { checkDesign, PPM, type MaskIn } from './stitch';
 import type { StitchJob, StitchResult } from './stitch.worker';
 import type {
-  CheckReport, CompareApi, CustomFont, DesignState, Engine, EngineStatus, Finding, FlatOpts, Layout, LogoAsset, PathCmd, ViewName,
+  CheckReport, CompareApi, CustomFont, DesignState, Engine, EngineStatus, Finding, FlatOpts, Layout, LogoAsset, PathCmd, SlotApi, ViewName,
 } from './types';
 
 /** Engine plus hooks only main.ts/app.ts need. */
@@ -26,7 +26,7 @@ export interface EngineX extends Engine {
 }
 
 /** Internal: a compare slot renders into another design's scene instead of owning a canvas. */
-interface Sub { scene: Promise<SlotScene>; init(e: EngineX): Promise<void> }
+interface Sub { scene: Promise<SlotScene>; init(e: EngineX): Promise<void>; parentStatus(cb: (s: EngineStatus) => void): void }
 
 export interface Jobs { layout: boolean; colors: boolean; geometry: boolean; capColor: boolean; stitch: boolean }
 
@@ -204,6 +204,7 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
       lg = effLogo(s);
       try {
         const f = await resolveFont(s);
+        if (destroyed) return;
         try {
           l = layout(s, f.font, lg);
         } catch (e) {
@@ -268,6 +269,7 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
     return sub ? sub.scene : m.initScene(view!, emitError, (lost) => setStatus({ scene: lost ? 'lost' : 'ready' }));
   }).then((sc) => {
     scene = sc;
+    sub?.parentStatus((p) => { if (!destroyed) setStatus({ scene: p.scene }); }); // B follows A's context loss
     if (!sub) { primary = sc as SceneApi; if (curView !== 'left') primary.setView(curView, state.yoff); }
     if (status.scene !== 'lost') setStatus({ scene: 'ready' }); // the context may be lost while the model loads
     schedule();
@@ -305,27 +307,39 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
   };
 
   // ---- compare: slot B lives in the same scene, with its own pipeline, worker and font ----
-  let bEngine: EngineX | null = null, bScene: ReturnType<SceneApi['addSlot']> | null = null;
+  let bView: SlotApi | null = null, bEngine: EngineX | null = null, bScene: ReturnType<SceneApi['addSlot']> | null = null;
+  let gen = 0;
   let cMode: CompareMode = 'wipe', cSplit = 0.5, cGhost = 0.5;
   const pushCompare = () => (primary as SceneApi | null)?.setCompare(bEngine ? { mode: cMode, split: cSplit, ghost: cGhost } : null);
   const compareApi: CompareApi = {
     async start(b) {
       const sc = (await sceneP) as SceneApi;
       compareApi.stop();
+      const my = gen;
       const slot = sc.addSlot();
-      const e = await build(null, b.state, undefined, {
-        scene: Promise.resolve(slot),
-        init: async (x) => { x.setLogo(b.logo); if (b.font) await x.setCustomFont(b.font); },
-      });
-      bScene = slot; bEngine = e; pushCompare();
-      return e;
+      let e: EngineX;
+      try {
+        e = await build(null, b.state, undefined, {
+          scene: Promise.resolve(slot),
+          parentStatus: (cb) => engine.onStatus(cb),
+          init: async (x) => { x.setLogo(b.logo); if (b.font) await x.setCustomFont(b.font); },
+        });
+      } catch (x) { slot.dispose(); throw x; }
+      if (my !== gen) { e.destroy(); slot.dispose(); throw new Error('compare cancelled'); } // stop() or a newer start() won
+      bScene = slot; bEngine = e;
+      // B exposes the SlotApi subset only (no exports, no nested compare)
+      bView = { set: e.set, get: e.get, setLogo: e.setLogo, setCustomFont: e.setCustomFont, onReport: e.onReport, onStatus: e.onStatus,
+        drawFlat: e.drawFlat, inkSize: e.inkSize, onChange: e.onChange };
+      pushCompare();
+      return bView;
     },
     stop() {
+      gen++;
       bEngine?.destroy(); bScene?.dispose();
-      bEngine = bScene = null;
+      bEngine = bScene = bView = null;
       pushCompare();
     },
-    get b() { return bEngine; },
+    get b() { return bView; },
     setMode(m) { cMode = m; pushCompare(); },
     setSplit(x) { cSplit = clamp01(x); pushCompare(); },
     setGhost(o) { cGhost = clamp01(o); pushCompare(); },
@@ -364,7 +378,7 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
     onChange: (cb) => { changeCbs.push(cb); },
     reportError: emitError,
     destroy() {
-      destroyed = true; jobId++; clearTimeout(stitchTimer); worker?.terminate(); worker = null;
+      destroyed = true; registerCustomFont(null, fontKey); jobId++; clearTimeout(stitchTimer); worker?.terminate(); worker = null;
       statusCbs.length = reportCbs.length = changeCbs.length = errorCbs.length = 0;
     },
     getAssets: () => ({ logo, font: customInfo }),
@@ -383,7 +397,7 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
     },
   };
   if (sub) { await sub.init(engine); held = false; }
-  if (!sub && import.meta.env.DEV) Object.assign(window, { __capEngine: engine });
+  if (!sub && (import.meta.env.DEV || import.meta.env.VITE_DEV_PAGES)) Object.assign(window, { __capEngine: engine });
   schedule();
   return engine;
 }
