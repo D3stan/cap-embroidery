@@ -1,6 +1,6 @@
 import type opentype from 'opentype.js';
 import { clamp, DEFAULTS } from '../state';
-import { exportPng, exportSvg, specMd } from './exports';
+import { exportPng, exportSvg, specMd, thumbnailBlob, bundleFiles, specPlain } from './exports';
 import { FONTS, getCustomFont, loadFont, registerCustomFont } from './fonts';
 import { loadCustomFontFile } from './customFont';
 import { layout } from './layout';
@@ -18,6 +18,8 @@ export interface EngineX extends Engine {
   /** fires after every state/logo/font change (autosave, hash) */
   onChange(cb: () => void): void;
   reportError(msg: string): void;
+  /** the user-supplied logo and font currently applied (never the default star) */
+  getAssets(): { logo: LogoAsset | null; font: CustomFont | null };
 }
 
 export interface Jobs { layout: boolean; colors: boolean; geometry: boolean; capColor: boolean; stitch: boolean }
@@ -329,6 +331,7 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
     },
     onChange: (cb) => { changeCbs.push(cb); },
     reportError: emitError,
+    getAssets: () => ({ logo, font: customInfo }),
     exports: {
       svg() { const { L, s, lg } = need(); return new Blob([exportSvg(L, lg, s, fontLabel)], { type: 'image/svg+xml' }); },
       png() { try { const { L, s, lg } = need(); return exportPng(L, lg, s, false); } catch (e) { return Promise.reject(e); } },
@@ -338,9 +341,9 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
         return specMd({ state: s, layout: L, report, placementMM, fontLabel, fontLicence, custom: usedCustom, logo: lg });
       },
       async mockup() { return (await sceneP).screenshot(); },
-      thumbnail: async () => nope('E1b')(),
-      bundle: async () => nope('E1b')(),
-      specText: nope('E1b'),
+      thumbnail: (px = 256) => thumbnailBlob(drawFlat, px),
+      bundle: (name) => bundleFiles(name, engine.exports),
+      specText: () => specPlain(engine.exports.specMd()),
     },
   };
   schedule();

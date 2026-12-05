@@ -1,6 +1,6 @@
 import { EMB_LOGO, EMB_TEXT } from './layout';
 import { paint, pathToD } from './paint';
-import type { CheckReport, DesignState, Layout, LogoAsset, PathCmd } from './types';
+import type { BundleFile, CheckReport, DesignState, ExportsApi, FlatOpts, Layout, LogoAsset, PathCmd } from './types';
 
 export const FILE_NAMES = {
   svg: 'cap-design.svg', png: 'cap-design.png', pngOnBlack: 'cap-design-on-black.png',
@@ -141,3 +141,26 @@ export function specMd({ state: s, layout: L, report, placementMM, fontLabel, fo
     custom ? `- Font: ${fontLabel} (user-supplied)` : `- Font: ${fontLabel}, ${fontLicence}`, '');
   return lines.join('\n');
 }
+
+/** Small PNG of the artwork box (100 mm wide = `px`), for saved-design cards. */
+export async function thumbnailBlob(drawFlat: (c: HTMLCanvasElement, o: FlatOpts) => void, px: number): Promise<Blob> {
+  const c = document.createElement('canvas');
+  drawFlat(c, { pxPerMM: px / 100 });
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Thumbnail failed'))), 'image/png'));
+}
+
+/** The five files of 03-ux 7.7, named `<name>-...`; the SVG is the main file. */
+export async function bundleFiles(name: string, ex: Pick<ExportsApi, 'svg' | 'png' | 'pngOnBlack' | 'specMd' | 'mockup'>): Promise<BundleFile[]> {
+  const base = name.replace(/[^\w .-]+/g, '_').trim() || 'design';
+  const [png, black, mockup] = await Promise.all([ex.png(), ex.pngOnBlack(), ex.mockup().catch(() => null)]); // the preview may be unavailable: ship the rest
+  return [
+    { name: `${base}-artwork.svg`, blob: ex.svg(), main: true },
+    { name: `${base}-artwork.png`, blob: png },
+    { name: `${base}-artwork-on-black.png`, blob: black },
+    { name: `${base}-spec.md`, blob: new Blob([ex.specMd()], { type: 'text/markdown' }) },
+    ...(mockup ? [{ name: `${base}-mockup.png`, blob: mockup }] : []),
+  ];
+}
+
+/** Spec as plain text (for "Copy message"): the markdown without heading marks. */
+export const specPlain = (md: string) => md.replace(/^#+ /gm, '');

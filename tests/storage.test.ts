@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   StorageError, autosave, closeStorage, configureStorage, deleteDesign, designFileName, exportDesign, exportDesigns,
-  flushAutosave, importDesigns, listDesigns, loadDesign, saveDesign,
+  duplicateDesign, flushAutosave, importDesigns, listDesigns, loadDesign, renameDesign, saveDesign, storageStatus,
 } from '../src/storage';
 import { clamp } from '../src/state';
 
@@ -32,9 +32,14 @@ describe('saves', () => {
     expect(d.font).toEqual({ kind: 'font', len: 3, n: 'F' });
     expect(d.warnings).toEqual([]);
   });
-  it('same name overwrites; delete removes; list is newest first', async () => {
+  it('same name without id creates a second design', async () => {
     const a = await saveDesign('A', st);
-    expect(await saveDesign('A', clamp({ text: 'NEW' }))).toBe(a);
+    expect(await saveDesign('A', st)).not.toBe(a);
+    expect(await listDesigns()).toHaveLength(2);
+  });
+  it('same id overwrites; delete removes; list is newest first', async () => {
+    const a = await saveDesign('A', st);
+    expect(await saveDesign('A', clamp({ text: 'NEW' }), undefined, undefined, { id: a })).toBe(a);
     await new Promise((r) => setTimeout(r, 5));
     const b = await saveDesign('B', st);
     expect((await listDesigns()).map((d) => d.name)).toEqual(['B', 'A']);
@@ -150,5 +155,58 @@ describe('export / import', () => {
     expect((await loadDesign('current'))!.state.text).toBe('MINE');
     const [d] = await listDesigns();
     expect((await loadDesign(d.id))!.state.capH).toBeLessThan(999);
+  });
+});
+
+describe('saved-design API (E1b)', () => {
+  const thumb = new Blob(['t'], { type: 'image/png' });
+  it('overwrites by id (even under a new name), stores thumb and pass', async () => {
+    const a = await saveDesign('A', st, undefined, undefined, { thumb, pass: true });
+    const b = await saveDesign('Same', st);
+    expect(await saveDesign('Renamed', clamp({ text: 'N' }), undefined, undefined, { id: a, pass: false })).toBe(a);
+    const l = await listDesigns();
+    expect(l.map((d) => d.name).sort()).toEqual(['Renamed', 'Same']);
+    expect(l.find((d) => d.id === a)!.pass).toBe(false);
+    expect(l.find((d) => d.id === a)!.thumb).toBeUndefined();
+    await saveDesign('A', st, undefined, undefined, { id: b, thumb, pass: true });
+    const x = (await listDesigns()).find((d) => d.id === b)!;
+    expect(x.pass).toBe(true); expect(x.thumb).toBeInstanceOf(Blob);
+  });
+  it('rename and duplicate keep state, logo and thumb; autosave and unknown ids rejected', async () => {
+    const a = await saveDesign('A', st, logo, font, { thumb });
+    await renameDesign(a, '  B  ');
+    const d = await duplicateDesign(a);
+    expect(d).not.toBe(a);
+    const l = await listDesigns();
+    expect(l.map((x) => x.name).sort()).toEqual(['B', 'B copy']);
+    expect(l.every((x) => x.thumb)).toBe(true);
+    expect((await loadDesign(d))!.logo).toMatchObject({ n: 'l.png' });
+    await expect(renameDesign('nope', 'x')).rejects.toThrow("couldn't be found");
+    await expect(renameDesign(a, ' ')).rejects.toThrow('name');
+    await expect(duplicateDesign('current')).rejects.toThrow("couldn't be found");
+    await expect(saveDesign('x', st, undefined, undefined, { id: 'current' })).rejects.toThrow('autosave');
+  });
+  it('status: ok after success, quota after a quota error', async () => {
+    await saveDesign('A', st);
+    expect(storageStatus()).toBe('ok');
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); };
+    try { await expect(saveDesign('B', st)).rejects.toThrow('storage'); } finally { IDBObjectStore.prototype.put = put; }
+    expect(storageStatus()).toBe('quota');
+    await saveDesign('C', st);
+    expect(storageStatus()).toBe('ok');
+  });
+});
+
+describe('blocked storage', () => {
+  it('no indexedDB: save rejects readably and status is blocked', async () => {
+    await closeStorage();
+    const idb = globalThis.indexedDB;
+    // @ts-expect-error simulate a browser without IndexedDB
+    globalThis.indexedDB = undefined;
+    try {
+      await expect(saveDesign('A', st)).rejects.toThrow("isn't available");
+      expect(storageStatus()).toBe('blocked');
+    } finally { globalThis.indexedDB = idb; }
   });
 });
