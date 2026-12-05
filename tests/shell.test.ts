@@ -1,15 +1,25 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AppApi, Engine } from '../src/engine/types';
+import { createUI } from '../src/ui/index';
 import { createShell } from '../src/ui/shell';
 import { createStore } from '../src/ui/store';
 import { mount as mountTabs } from '../src/ui/tabs';
-import { mount as mountTopbar } from '../src/ui/topbar';
+import { mount as mountTopbar, setDesignName, setGetFiles } from '../src/ui/topbar';
 import { initViewport, onKeyboard } from '../src/ui/viewport';
 import type { Cmd, Ctx } from '../src/ui/types';
 
-function setup() {
+const media = (compact: boolean) =>
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width') ? compact : false, addEventListener() {} }));
+
+function setup(compact = true, bars?: { shell: number; top: number; tabs: number }) {
+  media(compact);
   document.body.innerHTML = '';
   const sh = createShell(document.body);
+  if (bars) {
+    const def = (e: HTMLElement, k: string, v: number) => Object.defineProperty(e, k, { value: v });
+    def(sh.el, 'clientHeight', bars.shell); def(sh.topbar, 'offsetHeight', bars.top); def(sh.tabs, 'offsetHeight', bars.tabs);
+  }
   const store = createStore();
   const on = new Map<Cmd, (a?: unknown) => void>();
   const emit = vi.fn((c: Cmd, a?: unknown) => on.get(c)?.(a));
@@ -20,6 +30,7 @@ function setup() {
 }
 
 describe('shell + tabs + topbar', () => {
+  afterEach(() => vi.unstubAllGlobals());
   it('shows one tabpanel at a time with roving tabindex', () => {
     const { sh, store } = setup();
     const tabs = [...sh.tabs.querySelectorAll<HTMLElement>('[role=tab]')];
@@ -38,6 +49,36 @@ describe('shell + tabs + topbar', () => {
     tab('check').click();
     expect(store.get().detent).toBe('expanded');
     expect(tab('check').getAttribute('aria-expanded')).toBe('true');
+  });
+  it('re-tapping the selected tab does nothing at >= 768 px', () => {
+    const { sh, store } = setup(false);
+    const tab = sh.tabs.querySelector<HTMLElement>('#tab-text')!;
+    tab.click();
+    expect(store.get().detent).toBe('compact');
+    expect(tab.hasAttribute('aria-expanded')).toBe(false);
+  });
+  it('detents: 99 + 90 px bars on 844 px give stage 360 / 229', () => {
+    const { sh, store } = setup(true, { shell: 844, top: 99, tabs: 90 });
+    expect(sh.el.style.getPropertyValue('--stage-h')).toBe('360px');
+    store.set({ detent: 'expanded' });
+    expect(sh.el.style.getPropertyValue('--stage-h')).toBe('229px');
+  });
+  it('tab bar is a labelled tablist; empty tabpanels are focusable', () => {
+    const { sh } = setup();
+    expect(sh.tabs.tagName).toBe('DIV');
+    expect(sh.tabs.getAttribute('role')).toBe('tablist');
+    expect(sh.panels.text.getAttribute('tabindex')).toBe('0');
+  });
+  it('setDesignName and setGetFiles update the top bar', () => {
+    const { sh, emit } = setup();
+    setDesignName('Weekend Club');
+    expect(sh.topbar.querySelector('.topbar__name')!.textContent).toContain('Weekend Club');
+    setGetFiles({ disabled: true, reason: 'Add text or a logo' });
+    const b = sh.topbar.querySelector<HTMLElement>('.topbar__btn--primary')!;
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(b.title).toBe('Add text or a logo');
+    b.click();
+    expect(emit).not.toHaveBeenCalled();
   });
   it('badge shows the fail count with an accessible name', () => {
     const { sh, store } = setup();
@@ -87,5 +128,35 @@ describe('viewport', () => {
     expect(shell.style.getPropertyValue('--vvh')).toBe('');
     expect(shell.dataset.kb).toBeUndefined();
     expect(seen).toEqual([true, false]);
+  });
+  it('onKeyboard unsubscribes; fields inside a dialog are ignored', () => {
+    const vv = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true });
+    document.body.innerHTML = '<div id="s"></div><dialog><input id="d"></dialog>';
+    const shell = document.getElementById('s')!;
+    const cb = vi.fn();
+    const off = onKeyboard(cb);
+    off();
+    const stop = initViewport(shell);
+    document.getElementById('d')!.focus();
+    vv.dispatchEvent(new Event('resize'));
+    expect(cb).not.toHaveBeenCalled();
+    expect(shell.style.getPropertyValue('--vvh')).toBe('');
+    stop();
+  });
+  it('the composition root mirrors the keyboard into store.kb', () => {
+    media(true);
+    const vv = Object.assign(new EventTarget(), { height: 844, offsetTop: 0 });
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true });
+    document.body.innerHTML = '';
+    const ctx = createUI(document.body).mount({} as Engine, {} as AppApi);
+    const input = document.createElement('input');
+    ctx.slots.panels.text.append(input);
+    input.focus();
+    vv.height = 500;
+    vv.dispatchEvent(new Event('resize'));
+    expect(ctx.store.get().kb).toBe(true);
   });
 });

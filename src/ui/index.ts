@@ -16,7 +16,7 @@ import { mount as mountLayout } from './tools/layout';
 import { mount as mountLogo } from './tools/logo';
 import { mount as mountText } from './tools/text';
 import type { Cmd, Ctx, DesignTarget } from './types';
-import { initViewport } from './viewport';
+import { initViewport, onKeyboard } from './viewport';
 
 /** Step 1: the empty shell (main.ts needs `view` before the engine exists). Step 2: wire everything to the engine. */
 export function createUI(root: HTMLElement) {
@@ -41,12 +41,22 @@ export function createUI(root: HTMLElement) {
           on: (c, fn) => void handlers.set(c, [...(handlers.get(c) ?? []), fn]),
           emit: (c, arg) => (handlers.get(c) ?? []).forEach((fn) => fn(arg)),
         },
+        // `aside` is always an element; it is only visible (and useful) at >= 1200 px
         slots: { topbar: sh.topbar, stage: sh.stage, overlay: sh.overlay, compareStrip: sh.compareStrip,
           panelHeader: sh.panelHeader, panels: sh.panels, aside: sh.aside },
         design: () => target ?? a,
         setTarget: (t) => void (target = t),
       };
       initViewport(sh.el);
+      onKeyboard((kb) => store.set({ kb }));
+      // toast.css centres on the stage at >= 768 px
+      const toastBox = () => {
+        const r = sh.stage.getBoundingClientRect(), root = document.documentElement.style;
+        if (innerWidth < 768) { root.removeProperty('--toast-l'); root.removeProperty('--toast-r'); return; }
+        root.setProperty('--toast-l', `${r.left}px`); root.setProperty('--toast-r', `${innerWidth - r.right}px`);
+      };
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(toastBox).observe(sh.stage);
+      toastBox();
       mountTopbar(ctx);
       mountTabs(ctx, sh);
       store.subscribe((s) => { sh.compareStrip.hidden = !s.compare; });

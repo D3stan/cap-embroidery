@@ -6,7 +6,7 @@ html, body { overflow: hidden; overscroll-behavior: none; height: 100%; }
 
 .shell {
   position: fixed; inset: 0; height: 100vh; height: 100dvh; height: var(--vvh, 100dvh);
-  display: grid; background: var(--bg); color: var(--text);
+  display: grid; background: var(--stage); color: var(--text); /* the stage shows through the panel-drag gap */
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: calc(var(--topbar-h) + env(safe-area-inset-top, 0px)) var(--stage-h, 55%) auto minmax(0, 1fr)
     calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));

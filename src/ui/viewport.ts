@@ -3,11 +3,13 @@ const EDITABLE = 'textarea, input:not([type=checkbox],[type=radio],[type=range],
 const cbs = new Set<(open: boolean) => void>();
 
 /** Called with true/false when the keyboard opens/closes over a field in the shell. */
-export const onKeyboard = (cb: (open: boolean) => void): void => void cbs.add(cb);
+export const onKeyboard = (cb: (open: boolean) => void): (() => void) => {
+  cbs.add(cb);
+  return () => void cbs.delete(cb);
+};
 
 export function initViewport(shell: HTMLElement): () => void {
   const vv = window.visualViewport;
-  const root = document.documentElement;
   let open = false, restH = window.innerHeight;
   const field = () => { const a = document.activeElement; return a instanceof HTMLElement && a.matches(EDITABLE) ? a : null; };
   const setOpen = (o: boolean) => {
@@ -17,15 +19,14 @@ export function initViewport(shell: HTMLElement): () => void {
     cbs.forEach((cb) => cb(o));
   };
   const clear = () => {
-    shell.style.removeProperty('--vvh'); shell.style.removeProperty('transform'); root.style.removeProperty('--kb-inset');
+    shell.style.removeProperty('--vvh'); shell.style.removeProperty('transform');
     setOpen(false);
   };
   const sync = () => {
     const a = field();
     if (!vv || !a) return clear();
-    if (a.closest('dialog')) { // sheets: only an inset so the field is not under the keyboard
-      root.style.setProperty('--kb-inset', `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`);
-    } else if (shell.contains(a)) {
+    if (a.closest('dialog')) return; // sheet.ts owns --kb-inset for fields in dialogs
+    if (shell.contains(a)) {
       shell.style.setProperty('--vvh', `${vv.height}px`);
       shell.style.transform = vv.offsetTop ? `translateY(${vv.offsetTop}px)` : '';
       setOpen(vv.height < restH - 120);

@@ -5,6 +5,21 @@ import type { Cmd, Ctx } from './types';
 
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
+let nameEl: HTMLElement | null = null, filesBtn: HTMLElement | null = null;
+/** U12: shows the current design name in the top bar. */
+export function setDesignName(name: string): void {
+  if (!nameEl) return;
+  nameEl.textContent = name;
+  nameEl.parentElement!.title = name;
+}
+/** U13: disables Get files while keeping it focusable; `reason` is its tooltip and accessible description. */
+export function setGetFiles(o: { disabled: boolean; reason?: string }): void {
+  if (!filesBtn) return;
+  filesBtn.setAttribute('aria-disabled', String(o.disabled));
+  filesBtn.title = o.disabled ? (o.reason ?? '') : '';
+  if (o.disabled && o.reason) filesBtn.setAttribute('aria-label', `Get files, ${o.reason}`); else filesBtn.removeAttribute('aria-label');
+}
+
 /** Buttons only: emits `cmd`, owns no feature logic (menus are built by U12 from the trigger element). */
 export function mount(ctx: Ctx): void {
   const { store, cmd } = ctx;
@@ -33,6 +48,8 @@ export function mount(ctx: Ctx): void {
     icon('close', 'Close compare', 'compare-exit'),
     h('span', { class: 'topbar__heading' }, 'Compare'),
     text('topbar__btn--tonal', 'Keep…', 'keep'));
+  nameEl = nameText;
+  filesBtn = main.querySelector<HTMLElement>('.topbar__btn--primary');
   ctx.slots.topbar.append(main, cmp);
 
   const render = () => {

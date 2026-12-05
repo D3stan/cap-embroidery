@@ -25,7 +25,7 @@ export function mount(ctx: Ctx, sh: Shell): void {
   sh.tabs.setAttribute('role', 'tablist');
   sh.tabs.append(...tabs);
 
-  const toggle = () => store.set({ detent: store.get().detent === 'compact' ? 'expanded' : 'compact' });
+  const toggle = () => compactLayout() && store.set({ detent: store.get().detent === 'compact' ? 'expanded' : 'compact' });
   function pick(t: Tool) { if (store.get().tool === t) toggle(); else store.set({ tool: t }); }
   function key(e: KeyboardEvent, t: Tool) {
     const i = TOOLS.indexOf(t);
@@ -94,7 +94,7 @@ export function mount(ctx: Ctx, sh: Shell): void {
       const on = b.dataset.tool === s.tool;
       b.setAttribute('aria-selected', String(on));
       b.tabIndex = on ? 0 : -1;
-      if (on) b.setAttribute('aria-expanded', String(s.detent === 'expanded')); else b.removeAttribute('aria-expanded');
+      if (on && compactLayout()) b.setAttribute('aria-expanded', String(s.detent === 'expanded')); else b.removeAttribute('aria-expanded');
     });
     TOOLS.forEach((t) => (sh.panels[t].hidden = t !== s.tool));
     badge.hidden = s.fails === 0;
@@ -109,6 +109,7 @@ export function mount(ctx: Ctx, sh: Shell): void {
     render();
     if (s.detent !== prev.detent || s.kb !== prev.kb) layout();
   });
+  matchMedia('(max-width: 767.98px)').addEventListener?.('change', render);
   render();
   layout();
 }

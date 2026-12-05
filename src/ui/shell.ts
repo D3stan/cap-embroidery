@@ -24,11 +24,11 @@ export function createShell(root: HTMLElement): Shell {
   const overlay = h('div', { class: 'stage__overlay' });
   const stage = h('main', { class: 'stage' }, view, overlay);
   const panels = Object.fromEntries(
-    TOOLS.map((t) => [t, h('div', { class: 'panel__tool', role: 'tabpanel', id: `panel-${t}`, 'aria-labelledby': `tab-${t}`, hidden: true })]),
+    TOOLS.map((t) => [t, h('div', { class: 'panel__tool', role: 'tabpanel', id: `panel-${t}`, 'aria-labelledby': `tab-${t}`, tabindex: 0, hidden: true })]),
   ) as unknown as Record<Tool, HTMLElement>;
   const handle = h('button', { type: 'button', class: 'panel__handle', 'aria-label': 'Expand tools' }, h('i'));
   const panelHeader = h('div', { class: 'panel__header' });
-  const panel = h('section', { class: 'panel', 'aria-label': 'Tools' },
+  const panel = h('section', { class: 'panel', 'aria-label': 'Tool options' },
     handle, panelHeader, h('div', { class: 'panel__body' }, ...TOOLS.map((t) => panels[t])));
   const el = h('div', { class: 'shell' },
     h('h1', { class: 'sr-only' }, 'Cap Embroidery'),
@@ -36,7 +36,7 @@ export function createShell(root: HTMLElement): Shell {
     stage,
     h('div', { class: 'compare-strip', hidden: true }),
     panel,
-    h('nav', { class: 'tabbar', 'aria-label': 'Tools' }),
+    h('div', { class: 'tabbar' }),
     h('aside', { class: 'aside', 'aria-label': 'Check' }),
     h('p', { class: 'shell__note' }, 'Rotate to portrait for the best view'),
   );
