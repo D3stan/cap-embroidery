@@ -77,7 +77,7 @@ test('layout: four sliders with units, keyboard, help line', async ({ page }, in
   await spacing.focus();
   await page.keyboard.press('ArrowRight');
   await expect(spacing).toHaveAttribute('aria-valuetext', 'Letter spacing 7 percent');
-  await expect(page.getByRole('slider', { name: 'Letter height' })).toHaveAttribute('aria-valuetext', 'Letter height 8.2 millimetres');
+  await expect(page.getByRole('slider', { name: 'Letter height' })).toHaveAttribute('aria-valuetext', 'Letter height 8.6 millimetres');
   await expect(page.getByText('Flat')).toBeVisible();
   await expect(page.getByText('Sizes are real millimetres on the cap. The front area fits 100 × 60 mm.')).toBeAttached();
   await shot(page, 'layout', info);
