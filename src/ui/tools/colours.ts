@@ -1,5 +1,6 @@
 import { h } from '../dom';
 import { createSwatches } from '../components/swatches';
+import { history } from '../history';
 import { DEFAULTS } from '../../state';
 import type { Ctx } from '../types';
 import { sourceOf, sync } from './logo';
@@ -8,12 +9,11 @@ import './colours.css';
 export function mount(ctx: Ctx): void {
   const root = h('div', { class: 'colours-tool' });
   ctx.slots.panels.colours.append(root);
-  // swatches read this while they are built; composition-root tests mount with an empty engine
-  const cap = () => { try { return ctx.design().get().capColor; } catch { return DEFAULTS.capColor; } };
+  const cap = () => ctx.design().get().capColor;
   const mk = (label: string, key: 'capColor' | 'textColor' | 'logoColor', contrast = true) => {
     const sw = createSwatches({
       label, value: DEFAULTS[key],
-      onChange: (hex) => { ctx.design().set({ [key]: hex.toLowerCase() }); refresh(); },
+      onChange: (hex) => { ctx.design().set({ [key]: hex.toLowerCase() }); history.breakBurst(); refresh(); },
       ...(contrast ? { contrastWith: cap } : {}),
     });
     root.append(sw.el);

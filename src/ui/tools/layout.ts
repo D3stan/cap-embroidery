@@ -1,5 +1,6 @@
 import { h } from '../dom';
 import { createSlider } from '../components/slider';
+import { history } from '../history';
 import { DEFAULTS } from '../../state';
 import type { Ctx, DesignState } from '../types';
 import { sync } from './logo';
@@ -24,7 +25,7 @@ export function mount(ctx: Ctx): void {
     const sl = createSlider({
       label: r.label, min: r.min, max: r.max, step: r.step, value: fromState(r, DEFAULTS, r.key), format: r.format,
       valuetext: (v) => `${r.label} ${v} ${r.words}`, tick: r.tick,
-      onInput: (v) => ctx.design().set({ [r.key]: toState(r, v) }), onCommit() {},
+      onInput: (v) => ctx.design().set({ [r.key]: toState(r, v) }), onCommit: () => history.breakBurst(),
     });
     root.append(sl.el);
     return sl;

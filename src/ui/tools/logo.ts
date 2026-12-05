@@ -3,6 +3,7 @@ import { icon } from '../icons';
 import { createSegmented } from '../components/segmented';
 import { createSlider } from '../components/slider';
 import { createUpload } from '../components/upload';
+import { history } from '../history';
 import type { Assets, Ctx, DesignState, DesignTarget } from '../types';
 import './logo.css';
 
@@ -42,6 +43,7 @@ export function mount(ctx: Ctx): void {
         await d.setAssets({ logo: l });
         const p = { ...(d.get().logoSize <= 0 ? { logoSize: last } : {}), ...(l.asset.kind === 'png' ? { logoOriginal: false } : {}) };
         if (Object.keys(p).length) d.set(p);
+        history.breakBurst(); // one upload = one undo step
       } catch (e) {
         up.setError(e instanceof Error && e.message ? e.message : 'Use an SVG or a PNG');
         return;
@@ -53,7 +55,7 @@ export function mount(ctx: Ctx): void {
   const size = createSlider({
     label: 'Logo size', min: 1, max: 30, step: 0.5, value: FALLBACK_SIZE, format: mm,
     valuetext: (v) => `Logo size ${+v.toFixed(1)} millimetres`,
-    onInput: (v) => { last = v; ctx.design().set({ logoSize: v }); }, onCommit() {},
+    onInput: (v) => { last = v; ctx.design().set({ logoSize: v }); }, onCommit: () => history.breakBurst(),
   });
   const mode = createSegmented<'original' | 'one'>({
     label: 'Logo colours', value: 'one', options: [{ value: 'original', label: 'Original' }, { value: 'one', label: 'One thread colour' }],
@@ -105,5 +107,5 @@ export function sync(ctx: Ctx, refresh: () => void): void {
     refresh();
   };
   ctx.store.subscribe((s, p) => { if (s.compare?.editing !== p.compare?.editing || !s.compare !== !p.compare) go(); });
-  try { go(); } catch { /* engine not wired yet (composition-root tests mount with an empty engine) */ }
+  go();
 }
