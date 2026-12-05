@@ -6,6 +6,7 @@ import { toast } from '../components/toast';
 import { h } from '../dom';
 import { BOX, cardsFor, type Card } from '../fixes';
 import { createAside } from '../aside';
+import { compareTable, onTable } from '../compare/table';
 import { history } from '../history';
 import type { Ctx } from '../types';
 
@@ -46,7 +47,7 @@ export function mount(ctx: Ctx): void {
   }
 
   function body(r: CheckReport | null, withGetFiles: boolean): HTMLElement {
-    const root = h('div', { class: 'check' });
+    const root = h('div', { class: 'check' }, store.get().compare && compareTable());
     if (!r) {
       root.append(h('div', { class: 'check__headline check__headline--wait', tabindex: -1 }, 'Checking your design…'));
       return root;
@@ -103,6 +104,7 @@ export function mount(ctx: Ctx): void {
     });
   }
   attach();
+  onTable(() => { if (store.get().compare) render(); });
   store.subscribe((s, prev) => {
     if (s.compare?.editing !== prev.compare?.editing) queueMicrotask(attach); // after setTarget has run
   });

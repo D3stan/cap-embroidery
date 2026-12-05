@@ -93,7 +93,10 @@ export async function keepUnsaved(ctx: Ctx): Promise<void> {
   let differs = hasWork();
   if (session.id) {
     const saved = await app.readDesign(session.id).catch(() => null); // deleted meanwhile: treat as never saved
-    differs = !saved || toHash(saved.state) !== toHash(engine.get()) || !!saved.assets.logo !== app.hasLogo();
+    const cur = app.currentAssets(), L = saved?.assets.logo?.blob, C = cur.logo?.blob; // logo: same name and size = same file
+    differs = !saved || toHash(saved.state) !== toHash(engine.get()) || !!L !== !!C
+      || (!!L && (L.name !== C!.name || L.bytes.byteLength !== C!.bytes.byteLength))
+      || (saved.assets.font?.blob.name ?? null) !== app.customFontName();
   }
   if (!differs) return;
   const id = await app.saveDesign(`Unsaved work ${new Date().toLocaleString()}`);
@@ -136,8 +139,9 @@ export function mount(ctx: Ctx): void {
 
   cmd.on('design-menu', (el) => open(el, [item('Save', 'save', fine ? `${MOD}S` : undefined), item('Save as copy', 'save-copy'), item('Rename', 'rename'), { label: 'Export file', run: () => void app.exportDesign().catch((e) => fail(ctx, e)) }, item('Compare…', 'compare'), item('My designs…', 'my-designs')], true));
   cmd.on('more-menu', (el) => open(el, [item('Compare…', 'compare'), item('Share link', 'share'), item('About & credits', 'about')], false));
-  cmd.on('save', () => void save(ctx, false));
-  cmd.on('save-copy', () => void save(ctx, true));
+  // B can't be saved on its own: while comparing, save asks which design to keep
+  cmd.on('save', () => (ctx.store.get().compare ? cmd.emit('keep') : void save(ctx, false)));
+  cmd.on('save-copy', () => (ctx.store.get().compare ? cmd.emit('keep') : void save(ctx, true)));
   cmd.on('rename', () => void rename(ctx));
 
   document.addEventListener('keydown', (e) => {

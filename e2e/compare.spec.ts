@@ -55,9 +55,30 @@ test('compare: wipe, side by side, ghost, divider keyboard, exit', async ({ page
 
   expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= innerWidth)).toBe(true);
 
-  // exit
+  // Artwork compare (wipe), then the check table
+  await modes.getByRole('radio', { name: 'Wipe' }).click();
+  await page.getByRole('radiogroup', { name: 'Preview' }).getByRole('radio', { name: 'Artwork' }).click();
+  await expect(page.locator('.cmpart')).toBeVisible();
+  await settle(page);
+  await shot(page, 'artwork', proj);
+  await page.getByRole('tab', { name: /^Check/ }).click();
+  await expect(page.locator('#panel-check .cmptbl')).toBeVisible();
+  await settle(page);
+  await shot(page, 'table', proj);
+  expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= innerWidth)).toBe(true);
+
+  // B was edited: close asks, "Keep…" opens the Keep sheet, Keep B makes B current
   await page.getByRole('button', { name: 'Close compare' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Discard B?' });
+  await expect(confirm).toHaveAttribute('data-open', '');
+  await confirm.getByRole('button', { name: 'Keep…' }).click();
+  const keep = page.getByRole('dialog', { name: 'Keep which design?' });
+  await expect(keep).toHaveAttribute('data-open', '');
+  await settle(page);
+  await shot(page, 'keep', proj);
+  await keep.getByRole('button', { name: /^Keep B/ }).click();
   await expect(modes).toBeHidden();
   await expect(page.locator('.cmplabs')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __ctx: { engine: { get(): { text: string } } } }).__ctx.engine.get().text)).toBe('Copy');
   expect(errors).toEqual([]);
 });
