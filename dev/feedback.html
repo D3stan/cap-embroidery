@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Feedback components</title>
+    <style>
+      body { padding: 16px; display: grid; gap: 12px; justify-items: start; min-height: 100dvh; align-content: start; }
+      .btn { min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
+      .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; max-width: 100%; }
+      .skel { width: 240px; height: 120px; }
+    </style>
+  </head>
+  <body>
+    <h1>Feedback components</h1>
+    <div class="row">
+      <button class="btn" id="b-toast">Toast</button>
+      <button class="btn" id="b-undo">Toast + Undo</button>
+      <button class="btn" id="b-alert">Alert</button>
+      <button class="btn" id="b-sheet">Sheet</button>
+      <button class="btn" id="b-menu" aria-haspopup="menu">Menu</button>
+    </div>
+    <div class="row" id="demo"></div>
+    <p id="log" aria-live="off">idle</p>
+    <script type="module" src="./feedback.ts"></script>
+  </body>
+</html>
