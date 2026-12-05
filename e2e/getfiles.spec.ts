@@ -8,7 +8,7 @@ test('Get files: download the zip with 4-5 files', async ({ page }, info) => {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?next');
   await expect(page.locator('#view canvas')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Get files' }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'Get files' }).click();
   const dlg = page.getByRole('dialog', { name: 'Get files for the shop' });
   await expect(dlg).toBeVisible();
   const zipBtn = dlg.getByRole('button', { name: 'Download .zip' });
