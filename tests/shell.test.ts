@@ -151,7 +151,8 @@ describe('viewport', () => {
     Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true });
     document.body.innerHTML = '';
-    const ctx = createUI(document.body).mount({} as Engine, {} as AppApi);
+    const engine = { onStatus() {}, onReport() {}, onError() {}, onChange() {}, drawFlat() {}, inkSize: () => ({ w: 0, h: 0 }), getView: () => 'front', get: () => ({ text: '', capColor: '#000000', textColor: '#ffffff' }) } as unknown as Engine; // the stage subscribes at mount
+    const ctx = createUI(document.body).mount(engine, {} as AppApi);
     const input = document.createElement('input');
     ctx.slots.panels.text.append(input);
     input.focus();
