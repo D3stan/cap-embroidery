@@ -8,7 +8,9 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',
   reporter: process.env.CI ? 'github' : 'list',
-  use: { baseURL: 'http://localhost:4317' },
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  use: { baseURL: 'http://localhost:4317', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'phone-light', use: { ...phone, colorScheme: 'light' } },
     { name: 'phone-dark', use: { ...phone, colorScheme: 'dark' } },
