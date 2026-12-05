@@ -247,6 +247,10 @@ const toBlob = (recs: DesignRecord[]) =>
 /** File name for a single-design export. */
 export const designFileName = (name: string) => `${name.replace(/[^\w .-]+/g, '_').trim() || 'design'}.cap.json`;
 
+/** The design being edited, built from memory: works when storage is blocked or the autosave hasn't landed. */
+export const exportCurrent = (state: DesignState, logo?: LogoBlob, font?: FontBlob): Blob =>
+  toBlob([{ v: 1, id: CUR, name: state.text.slice(0, 60) || 'Current design', savedAt: Date.now(), state: clamp(state), ...(logo && { logo }), ...(font && { font }) }]);
+
 /** One design (settings + embedded logo/font); `idOrCurrent` is a design id or 'current'. */
 export async function exportDesign(idOrCurrent: string): Promise<Blob> {
   const rec = await readRecord(idOrCurrent);
