@@ -1,0 +1,19 @@
+.fixcard {
+  list-style: none; margin: 0; display: grid; grid-template-columns: 24px 1fr; gap: 0 var(--sp-3);
+  padding: var(--sp-4); background: var(--surface); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line);
+}
+.fixcard[data-level='FAIL'] .fixcard__icon { color: var(--fail); }
+.fixcard[data-level='WARN'] .fixcard__icon { color: var(--warn); }
+.fixcard__icon { padding-top: 1px; display: block; }
+.fixcard__title { margin: 0; font: var(--fw-semibold) var(--fs-body) / 1.3 var(--font-ui); }
+.fixcard__why { margin: 3px 0 0; font-size: var(--fs-small); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.fixcard__acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-top: var(--sp-3); }
+.fixcard__btn {
+  min-height: var(--tap); padding: 0 14px; border: 0; border-radius: var(--r-sm); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-align: center;
+  background: var(--accent-soft); color: var(--accent-text); font: var(--fw-semibold) var(--fs-small) / 1.2 var(--font-ui);
+  transition: transform var(--dur-press) var(--ease-out), opacity var(--dur-fast) ease;
+}
+.fixcard__btn:active:not(:disabled) { transform: scale(0.97); }
+.fixcard__btn:disabled { cursor: default; opacity: 0.7; }
+.fixcard__btn--link { background: none; padding: 0 6px; }

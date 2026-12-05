@@ -43,7 +43,7 @@ test('shell: no document scroll, roles, tabs by keyboard, no errors', async ({ p
   await page.keyboard.press('Home');
   await expect(page.getByRole('tab', { name: 'Text' })).toHaveAttribute('aria-selected', 'true');
 
-  for (const n of ['Get files', 'More']) await expect(page.getByRole('button', { name: n })).toBeVisible();
+  for (const n of ['Get files', 'More']) await expect(page.getByRole('banner').getByRole('button', { name: n })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
