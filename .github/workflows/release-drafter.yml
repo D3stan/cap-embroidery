@@ -1,10 +1,10 @@
-# Runs on pull_request_target: never add actions/checkout of PR code here.
+# pull_request (not _target): fork PRs get a read-only token, so autolabel only works for same-repo PRs.
 name: Release Drafter
 
 on:
   push:
     branches: [main]
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   autolabel:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     permissions:
       contents: read
       pull-requests: write

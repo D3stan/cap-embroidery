@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # Guarded until package-lock.json exists (added by the port PR, which removes the guards).
+      - name: Install
+        if: hashFiles('package-lock.json') != ''
+        run: npm ci
+      - name: Typecheck
+        if: hashFiles('package-lock.json') != ''
+        run: npm run typecheck
+      - name: Test
+        if: hashFiles('package-lock.json') != ''
+        run: npm run test
+      - name: Build
+        if: hashFiles('package-lock.json') != ''
+        run: npm run build
+      - name: Guard - forbidden words in content
+        shell: bash
+        run: |
+          if git grep -nIi -e anthropic -e clauding -e MARK_D -e styrene -e tiempos -- . ':!.github/workflows/ci.yml'; then
+            echo "Forbidden word found" >&2
+            exit 1
+          fi
+      - name: Guard - forbidden files
+        shell: bash
+        run: |
+          if git ls-files | grep -iE '\.blend1?$|(^|/)mark\.svg$|anthropic|styrene|tiempos'; then
+            echo "Forbidden file tracked" >&2
+            exit 1
+          fi
+      - name: Guard - fonts only in public/fonts
+        shell: bash
+        run: |
+          if git ls-files | grep -iE '\.(woff2?|ttf|otf)$' | grep -v '^public/fonts/'; then
+            echo "Font files must live in public/fonts/" >&2
+            exit 1
+          fi
+      - name: Guard - file size limit (5 MiB)
+        shell: bash
+        run: git ls-files -z | xargs -0 stat -c%s | awk '$1>5242880{f=1} END{exit f}'
