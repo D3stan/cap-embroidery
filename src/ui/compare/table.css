@@ -1,0 +1,7 @@
+.cmptbl { width: 100%; border-collapse: collapse; margin-bottom: var(--sp-3); font-size: var(--fs-small); font-variant-numeric: tabular-nums; table-layout: fixed; }
+.cmptbl th, .cmptbl td { padding: var(--sp-2); text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
+.cmptbl thead th { color: var(--text-2); font-weight: var(--fw-semibold); }
+.cmptbl tbody th { font-weight: var(--fw-regular); width: 34%; }
+.cmptbl__i { display: inline-flex; vertical-align: -3px; margin-right: 4px; color: var(--fail); }
+.cmptbl__i[data-kind='ok'] { color: var(--success); }
+.cmptbl__c[data-best] { font-weight: var(--fw-semibold); }

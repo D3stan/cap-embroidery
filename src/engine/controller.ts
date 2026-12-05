@@ -26,7 +26,7 @@ export interface EngineX extends Engine {
 }
 
 /** Internal: a compare slot renders into another design's scene instead of owning a canvas. */
-interface Sub { scene: Promise<SlotScene>; init(e: EngineX): Promise<void>; parentStatus(cb: (s: EngineStatus) => void): void }
+interface Sub { scene: Promise<SlotScene | null>; init(e: EngineX): Promise<void>; parentStatus(cb: (s: EngineStatus) => void): void }
 
 export interface Jobs { layout: boolean; colors: boolean; geometry: boolean; capColor: boolean; stitch: boolean }
 
@@ -267,7 +267,7 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
 
   // three.js stays out of the entry chunk; a failed chunk import must read as a plain message
   const libs = Promise.all([import('./scene'), import('./wrap')]).catch(() => { throw new Error(PREVIEW_FAILED); });
-  const sceneP: Promise<SceneApi | SlotScene> = libs.then(([m, w]) => {
+  const sceneP: Promise<SceneApi | SlotScene | null> = libs.then(([m, w]) => {
     decalGeometry = w.decalGeometry; // wrap.ts also imports three
     return sub ? sub.scene : m.initScene(view!, emitError, (lost) => setStatus({ scene: lost ? 'lost' : 'ready' }));
   }).then((sc) => {
@@ -316,10 +316,10 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
   const pushCompare = () => (primary as SceneApi | null)?.setCompare(bEngine ? { mode: cMode, split: cSplit, ghost: cGhost } : null);
   const compareApi: CompareApi = {
     async start(b) {
-      const sc = (await sceneP) as SceneApi;
+      const sc = (await sceneP.catch(() => null)) as SceneApi | null; // no WebGL: B is a headless slot (Artwork compare only)
       compareApi.stop();
       const my = gen;
-      const slot = sc.addSlot();
+      const slot = sc?.addSlot() ?? null;
       let e: EngineX;
       try {
         e = await build(null, b.state, undefined, {
@@ -327,8 +327,8 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
           parentStatus: (cb) => engine.onStatus(cb),
           init: async (x) => { x.setLogo(b.logo); if (b.font) await x.setCustomFont(b.font); },
         });
-      } catch (x) { slot.dispose(); throw x; }
-      if (my !== gen) { e.destroy(); slot.dispose(); throw new Error('compare cancelled'); } // stop() or a newer start() won
+      } catch (x) { slot?.dispose(); throw x; }
+      if (my !== gen) { e.destroy(); slot?.dispose(); throw new Error('compare cancelled'); } // stop() or a newer start() won
       bScene = slot; bEngine = e;
       // B exposes the SlotApi subset only (no exports, no nested compare)
       bView = { set: e.set, get: e.get, setLogo: e.setLogo, setCustomFont: e.setCustomFont, onReport: e.onReport, onStatus: e.onStatus,

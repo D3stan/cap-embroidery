@@ -4,19 +4,27 @@ import { createDesignRow } from '../components/designRow';
 import { openSheet } from '../components/sheet';
 import { toast } from '../components/toast';
 import { h } from '../dom';
+import { history } from '../history';
 import { fail, session } from '../menus';
-import type { Assets } from '../../engine/types';
+import type { Assets, CheckReport } from '../../engine/types';
 import type { Ctx, DesignTarget, UiState } from '../types';
+import { createArtworkCompare } from './artworkCompare';
 import { createDivider } from './divider';
+import { confirmDiscard, openKeep } from './keep';
 import { createLabels } from './labels';
 import { createModeStrip } from './modeStrip';
+import { clearSide, failCount, feed } from './table';
 
 type Cmp = NonNullable<UiState['compare']>;
 
 /** Compare session (04-ui U14): start/stop slot B, route edits to the chosen side, own the strip, labels and divider. */
 export function mount(ctx: Ctx): void {
   const { engine, app, store, cmd } = ctx;
-  let live: { b: DesignTarget; divider: ReturnType<typeof createDivider>; labels: ReturnType<typeof createLabels> } | null = null;
+  let live: { b: DesignTarget; bId: string | null; bName: string; divider: ReturnType<typeof createDivider>; labels: ReturnType<typeof createLabels>; art: ReturnType<typeof createArtworkCompare> } | null = null;
+  let lastA: CheckReport | null = null;
+  const heading = ctx.slots.topbar.querySelector('.topbar__heading');
+  const badges = (): void => { live?.labels.badge('a', failCount('a')); live?.labels.badge('b', failCount('b')); };
+  engine.onReport((r) => { lastA = r; if (live) { feed('a', r, () => engine.get()); badges(); } });
   let starting = false;
   const patch = (p: Partial<Cmp>): void => { const c = store.get().compare; if (c) store.set({ compare: { ...c, ...p } }); };
 
@@ -35,23 +43,20 @@ export function mount(ctx: Ctx): void {
     const ghost = c.mode === 'ghost' ? (side === 'a' ? 0 : 1) : c.ghost; // in ghost, the picked side is the one shown
     engine.compare.setSplit(split); engine.compare.setGhost(ghost);
     patch({ editing: side, split, ghost });
+    announce(`Editing ${side.toUpperCase()}, ${side === 'a' ? session.name : live.bName}`);
   };
 
   async function begin(id?: string): Promise<void> {
     if (store.get().compare || starting) { toast.show({ msg: 'Already comparing. Close the comparison first.' }); return; }
-    if (store.get().scene === 'failed') { // shortcut: no Artwork-only compare until U15
-      toast.show({ msg: "Compare needs the 3D preview, which isn't available in this browser." });
-      return;
-    }
     starting = true;
     try {
-      let name = `${session.name} copy`;
+      let name = `${session.name} copy`, warn: string | undefined;
       let src: { state: ReturnType<typeof engine.get>; assets: Assets } = { state: engine.get(), assets: app.currentAssets() };
       if (id) {
         src = await app.readDesign(id);
         name = (await app.listDesigns().catch(() => [])).find((d) => d.id === id)?.name ?? 'Saved design';
-        const w = (src as { warnings?: string[] }).warnings?.[0];
-        if (w) toast.show({ msg: w });
+        warn = (src as { warnings?: string[] }).warnings?.[0];
+        if (warn) toast.show({ msg: warn });
       }
       const slot = await engine.compare.start({ state: src.state, logo: src.assets.logo?.asset ?? null, font: src.assets.font?.font ?? null });
       let assets = src.assets;
@@ -68,7 +73,11 @@ export function mount(ctx: Ctx): void {
       const divider = createDivider({ value: 0.5, onChange: (v) => { engine.compare.setSplit(v); patch({ split: v }); } });
       const labels = createLabels({ a: session.name, b: name, onPick: pick });
       ctx.slots.stage.append(divider.el, labels.el);
-      live = { b, divider, labels };
+      live = { b, bId: id ?? null, bName: name, divider, labels, art: createArtworkCompare(ctx, slot) };
+      if (warn) labels.warn('b', 'Font missing');
+      feed('a', lastA, () => engine.get());
+      slot.onReport((r) => { feed('b', r, slot.get); badges(); });
+      badges();
       engine.compare.setMode('wipe'); engine.compare.setSplit(0.5); engine.compare.setGhost(0.5);
       ctx.setTarget(b); // edits go to B first
       store.set({ compare: { mode: 'wipe', split: 0.5, ghost: 0.5, editing: 'b' } });
@@ -77,9 +86,16 @@ export function mount(ctx: Ctx): void {
     } catch (e) { teardown(); fail(ctx, e); } finally { starting = false; }
   }
 
-  function exit(): void {
-    // U15 hook: ask "Discard B? [Discard] [Save B]" here, before tearing down, when B has unsaved edits.
+  async function exit(): Promise<void> {
     if (!live) return;
+    if (history.forSide('b').canUndo()) { // B has edits that exist nowhere else
+      const r = await confirmDiscard((document.activeElement as HTMLElement | null) ?? document.body);
+      if (r === 'keep') { cmd.emit('keep'); return; }
+      if (r !== 'discard' || !live) return;
+    }
+    leave();
+  }
+  function leave(): void {
     teardown();
     announce('Left compare');
     document.querySelector<HTMLElement>('.topbar__name')?.focus();
@@ -89,7 +105,8 @@ export function mount(ctx: Ctx): void {
   function teardown(): void {
     engine.compare.stop();
     ctx.setTarget(null);
-    live?.divider.destroy(); live?.labels.destroy(); live = null;
+    live?.divider.destroy(); live?.labels.destroy(); live?.art.destroy(); live = null;
+    clearSide('b');
     ctx.slots.stage.removeAttribute('data-cmp-mode');
     if (store.get().compare) store.set({ compare: null });
   }
@@ -118,8 +135,13 @@ export function mount(ctx: Ctx): void {
     else if (store.get().compare || starting) toast.show({ msg: 'Already comparing. Close the comparison first.' });
     else chooser((document.activeElement as HTMLElement | null) ?? document.body);
   });
-  cmd.on('compare-exit', exit);
+  cmd.on('compare-exit', () => void exit());
+  cmd.on('keep', () => {
+    if (!live) return;
+    openKeep(ctx, { a: session.name, b: live.bName, bTarget: live.b, bId: live.bId, leave }, (document.activeElement as HTMLElement | null) ?? document.body);
+  });
   store.subscribe((s) => {
+    if (heading) heading.textContent = s.compare ? `Editing ${s.compare.editing.toUpperCase()}` : 'Compare';
     if (!s.compare) return;
     ctx.slots.stage.dataset.cmpMode = s.compare.mode;
     strip.set(s.compare.mode, s.compare.ghost);

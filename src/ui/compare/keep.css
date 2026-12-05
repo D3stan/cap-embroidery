@@ -1,0 +1,4 @@
+.keep { display: grid; gap: var(--sp-3); }
+.keep__p { margin: 0; color: var(--text-2); font-size: var(--fs-small); }
+.keep__col { display: grid; gap: var(--sp-2); }
+.keep__col .dsg__btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

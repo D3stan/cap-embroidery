@@ -33,7 +33,6 @@
 .cmpdiv__knob::before { left: 6px; border-right-color: #333; }
 .cmpdiv__knob::after { right: 6px; border-left-color: #333; }
 .cmpdiv__knob:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.stage[data-mode='artwork'] .cmpdiv, .stage[data-mode='artwork'] .cmplabs { display: none; } /* U15 draws Artwork compare */
 .stage[data-cmp-mode='side'] .cmpdiv, .stage[data-cmp-mode='ghost'] .cmpdiv { display: none; }
 
 .cmplist .drow__more { display: none; }
@@ -43,3 +42,9 @@
 .cmpsheet__h { margin: 0; font: var(--fw-semibold) var(--fs-small) / 1 var(--font-ui); color: var(--text-2); }
 .cmpsheet__empty { margin: 0; color: var(--text-2); font-size: var(--fs-small); }
 .cmpsheet__empty[hidden] { display: none; }
+.cmplab__st, .cmplab__warn { flex: none; font-style: normal; font-weight: var(--fw-semibold); }
+.cmplab__warn { color: var(--warn-text, var(--text-2)); font-weight: var(--fw-regular); }
+.cmplab__warn:empty, .cmplab__st:empty { display: none; }
+.cmplab__st, .cmplab__warn { flex: none; font-style: normal; font-weight: var(--fw-semibold); }
+.cmplab__warn { color: var(--warn); font-weight: var(--fw-regular); }
+.cmplab__warn:empty, .cmplab__st:empty { display: none; }
