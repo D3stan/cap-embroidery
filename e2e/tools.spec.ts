@@ -2,7 +2,9 @@ import { test, expect, type Page } from '@playwright/test';
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#b43a2e"/><path d="M20 70 L50 25 L80 70 Z" fill="#1f2b45"/></svg>';
 
-test.beforeEach(() => test.setTimeout(120_000)); // software WebGL is slow on busy machines
+test.beforeEach(() => test.setTimeout(120_000));
+test.use({ actionTimeout: 30_000 });
+expect.configure({ timeout: 20_000 }); // software WebGL is slow on busy machines
 
 async function open(page: Page, tab: string): Promise<string[]> {
   const errors: string[] = [];
