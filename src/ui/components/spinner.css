@@ -1,0 +1,11 @@
+.spinner {
+  display: inline-block; width: 16px; height: 16px; flex: none;
+  border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%;
+  animation: spinner-rot 700ms linear infinite;
+}
+@keyframes spinner-rot { to { transform: rotate(360deg); } }
+@keyframes spinner-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  /* base.css clamps animation-duration to 1ms; restore a calm 1.4 s opacity pulse */
+  .spinner { border-right-color: var(--accent); animation: spinner-pulse 1.4s linear infinite !important; }
+}

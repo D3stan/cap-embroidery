@@ -1,0 +1,40 @@
+.sheet {
+  /* bottom sheet (compact) */
+  box-sizing: border-box; margin: auto 0 0; inset-block-end: var(--kb-inset, 0px); padding: 0; border: 0; overflow: hidden;
+  width: 100%; max-width: 100%; max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px - var(--kb-inset, 0px));
+  background: var(--surface); color: var(--text); border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--shadow-3);
+  transform: translateY(100%); transition: transform 200ms var(--ease-drawer);
+}
+.sheet[data-open] { transform: none; transition-duration: var(--dur-sheet); }
+.sheet::backdrop { background: var(--scrim); opacity: 0; transition: opacity 200ms var(--ease-out); }
+.sheet[data-open]::backdrop { opacity: 1; }
+.sheet__in {
+  display: flex; flex-direction: column; box-sizing: border-box; max-height: inherit;
+  padding: 0 var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+}
+.sheet__handle { flex: none; width: 36px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--line-strong); opacity: 0.6; }
+.sheet__head { flex: none; height: 56px; display: flex; align-items: center; justify-content: space-between; }
+.sheet__title { margin: 0; font-size: var(--fs-title); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: var(--tracking-headline); }
+.sheet__title:focus { outline: none; } /* focus lands here programmatically so the title is read first */
+.sheet__close {
+  width: var(--tap); height: var(--tap); margin-right: calc(var(--sp-2) * -1); display: grid; place-items: center;
+  border: 0; border-radius: var(--r-pill); background: none; color: var(--text-2); cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out);
+}
+.sheet__close:active { transform: scale(0.97); }
+.sheet__body { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+
+@media (min-width: 768px) {
+  .sheet {
+    margin: auto; /* centred in the area above the keyboard */ width: 480px; max-height: min(80vh, calc(100dvh - 24px - var(--kb-inset, 0px))); border-radius: var(--r-lg);
+    transform: scale(0.97); opacity: 0; transition: transform 150ms var(--ease-out), opacity 150ms var(--ease-out);
+  }
+  .sheet[data-width='640'] { width: 640px; }
+  .sheet[data-open] { transform: none; opacity: 1; transition-duration: var(--dur-base); }
+  .sheet__handle { display: none; }
+  .sheet__in { padding-bottom: var(--sp-4); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .sheet[data-open] { transform: none; opacity: 0; transition: opacity var(--dur-fast) linear; }
+  .sheet[data-open] { opacity: 1; }
+}
