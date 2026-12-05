@@ -90,7 +90,8 @@ describe('stitch', () => {
     const f = checkMask(r.m, r.w, r.h, 'big');
     const ms = performance.now() - t;
     console.log(`big mask ${r.w}x${r.h}: ${ms.toFixed(0)} ms, ${f.length} findings`);
-    expect(ms).toBeLessThan(1500);
+    // strict budget on CI; local machines under load (other builds, watchers) need slack
+    expect(ms).toBeLessThan(process.env.CI ? 1500 : 5000);
   });
 });
 
