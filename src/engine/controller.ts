@@ -186,6 +186,7 @@ export async function createEngine(view: HTMLElement, flat: HTMLElement, initial
       paint(l, lg, s, ppmFor(l), 'color', colorCv);
       flatUpdate();
     }
+    flat.style.background = s.capColor; // thread colours need the cap behind them to be visible
     if (scene) {
       if (jobs.capColor || needPush) scene.setCapColor(s.capColor);
       if (jobs.geometry || needPush || jobs.colors) pushDecal(s, l);
