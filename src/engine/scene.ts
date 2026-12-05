@@ -127,12 +127,13 @@ export async function initScene(el: HTMLElement, onMessage: (msg: string) => voi
   const setView = (name: ViewName, yoff = 0) => {
     const d = new Vector3(...VIEWS[name]).normalize();
     const target = name === 'close' ? new Vector3(0, DESIGN_Y + yoff, center.z) : center.clone();
-    camera.position.copy(target).addScaledVector(d, name === 'close' ? 190 : 470);
+    camera.position.copy(target).addScaledVector(d, name === 'close' ? 190 : 560);
     controls.target.copy(target);
     controls.update();
     requestRender();
   };
   setView('left');
+  if (import.meta.env.DEV) Object.assign(window, { __cap: { renderer, camera, controls, center, scene } });
 
   return {
     maxTextureSize: renderer.capabilities.maxTextureSize,

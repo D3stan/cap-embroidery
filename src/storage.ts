@@ -226,7 +226,7 @@ export const designFileName = (name: string) => `${name.replace(/[^\w .-]+/g, '_
 export async function exportDesign(idOrCurrent: string): Promise<Blob> {
   const rec = await readRecord(idOrCurrent);
   if (!rec) throw new StorageError("That design couldn't be found.");
-  if (rec.id === CUR) rec.name = 'Current design';
+  if (rec.id === CUR) rec.name = rec.state.text.slice(0, 60) || 'Current design'; // an import would otherwise list it as "Current design"
   return toBlob([rec]);
 }
 

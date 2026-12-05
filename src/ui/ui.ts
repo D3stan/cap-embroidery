@@ -62,7 +62,7 @@ export function mountUI(root: HTMLElement, engine: Engine, app: AppApi): void {
     status.textContent = '';
     try {
       const r = await p();
-      if (Array.isArray(r) && r.length) status.textContent = r.join(' ');
+      if (Array.isArray(r) && r.length && typeof r[0] === 'string') status.textContent = r.join(' '); // warnings only (import returns objects)
       after?.();
     } catch (e) {
       showError(e instanceof Error ? e.message : String(e));
