@@ -17,16 +17,17 @@ const png = (): NonNullable<Assets['logo']> => ({
 function fake(parse: () => Promise<NonNullable<Assets['logo']>> = async () => png()) {
   let state: DesignState = { ...DEFAULTS };
   let assets: Assets = { logo: null, font: null };
+  let report = () => {};
   const sets: Partial<DesignState>[] = [];
   const panels = Object.fromEntries(['text', 'logo', 'colours', 'layout', 'check'].map((t) => [t, document.createElement('div')]));
   document.body.append(...Object.values(panels));
   const design = {
     get: () => state, set: (p: Partial<DesignState>) => { sets.push(p); state = { ...state, ...p }; },
-    onReport: () => {}, drawFlat: () => {}, inkSize: () => ({ w: 0, h: 0 }),
+    onReport: (cb: () => void) => { report = cb; }, drawFlat: () => {}, inkSize: () => ({ w: 0, h: 0 }),
     assets: () => assets, setAssets: async (a: Partial<Assets>) => { assets = { ...assets, ...a }; },
   };
   const ctx = { app: { parseLogo: vi.fn(parse) }, store: { subscribe: () => () => {} }, slots: { panels }, design: () => design } as unknown as Ctx;
-  return { ctx, panels, sets, state: () => state, assets: () => assets };
+  return { ctx, panels, sets, report: () => report(), state: () => state, assets: () => assets };
 }
 const radio = (root: HTMLElement, group: string, label: string) =>
   [...root.querySelectorAll<HTMLElement>(`[role=radiogroup][aria-label="${group}"] [role=radio]`)].find((b) => b.textContent === label || b.getAttribute('aria-label') === label)!;
@@ -65,8 +66,20 @@ describe('logo tool', () => {
     Object.defineProperty(input, 'files', { value: [new File(['x'], 'bad.gif')] });
     input.dispatchEvent(new Event('change'));
     await tick();
-    expect(f.panels.logo!.querySelector('[role=alert]')!.textContent).toBe('Use an SVG or a PNG under 10 MB');
+    expect(f.panels.logo!.querySelector('[role=alert]')!.textContent).toBe('nope');
     expect(f.assets().logo).toBeNull();
+  });
+  it('undo removing the uploaded logo switches the panel back to Star', async () => {
+    const f = fake();
+    mountLogo(f.ctx);
+    const input = f.panels.logo!.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'crest.png')] });
+    input.dispatchEvent(new Event('change'));
+    await tick();
+    expect(radio(f.panels.logo!, 'Logo source', 'Your logo').getAttribute('aria-checked')).toBe('true');
+    await f.ctx.design().setAssets({ logo: null });
+    f.report();
+    expect(radio(f.panels.logo!, 'Logo source', 'Star').getAttribute('aria-checked')).toBe('true');
   });
   it('sourceOf', () => {
     const a: Assets = { logo: null, font: null };

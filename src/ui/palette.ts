@@ -2,7 +2,7 @@
 export const PALETTE: readonly { name: string; hex: string }[] = [
   { name: 'White', hex: '#FFFFFF' }, { name: 'Cream', hex: '#F3EAD3' }, { name: 'Light grey', hex: '#C9C9C9' },
   { name: 'Grey', hex: '#808080' }, { name: 'Charcoal', hex: '#3A3A3C' }, { name: 'Black', hex: '#111111' },
-  { name: 'Beige', hex: '#D8C3A5' }, { name: 'Gold', hex: '#D4A017' }, { name: 'Yellow', hex: '#F2D024' },
+  { name: 'Beige', hex: '#D8C3A5' }, { name: 'Gold', hex: '#D4A73A' }, { name: 'Yellow', hex: '#F2D024' },
   { name: 'Orange', hex: '#E8731A' }, { name: 'Red', hex: '#C62828' }, { name: 'Burgundy', hex: '#7A1F2B' },
   { name: 'Pink', hex: '#E88FB0' }, { name: 'Brown', hex: '#6B4423' }, { name: 'Light blue', hex: '#8CC4E8' },
   { name: 'Teal', hex: '#1B8A8A' }, { name: 'Mint', hex: '#A8D5BA' }, { name: 'Green', hex: '#2E8B57' },

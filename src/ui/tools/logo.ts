@@ -34,15 +34,16 @@ export function mount(ctx: Ctx): void {
     },
   });
   const up = createUpload({
-    title: 'Add your logo', help: 'SVG or PNG, up to 10 MB', accept: '.svg,.png,image/svg+xml,image/png',
+    title: 'Add your logo', help: 'SVG up to 1 MB or PNG up to 5 MB', accept: '.svg,.png,image/svg+xml,image/png',
     async onFile(f) {
       up.setBusy(f.name);
       try {
         const d = ctx.design(), l = await ctx.app.parseLogo(f);
         await d.setAssets({ logo: l });
-        d.set({ ...(d.get().logoSize <= 0 ? { logoSize: last } : {}), ...(l.asset.kind === 'png' ? { logoOriginal: false } : {}) });
-      } catch {
-        up.setError('Use an SVG or a PNG under 10 MB');
+        const p = { ...(d.get().logoSize <= 0 ? { logoSize: last } : {}), ...(l.asset.kind === 'png' ? { logoOriginal: false } : {}) };
+        if (Object.keys(p).length) d.set(p);
+      } catch (e) {
+        up.setError(e instanceof Error && e.message ? e.message : 'Use an SVG or a PNG');
         return;
       }
       refresh();
@@ -65,6 +66,7 @@ export function mount(ctx: Ctx): void {
   function refresh(): void {
     const d = ctx.design(), s = d.get(), a = d.assets();
     if (a.logo) want = 'logo';
+    else if (shownAsset) want = 'star'; // the file went away (undo, Remove): show what the cap shows
     const choice = sourceOf(s, a, want);
     if (s.logoSize > 0) last = s.logoSize;
     src.set(choice);
@@ -82,10 +84,14 @@ export function mount(ctx: Ctx): void {
       } else up.setDone(null);
     }
     const texts = [...(a.logo?.asset.warnings ?? []), ...(a.logo?.asset.kind === 'png' && !s.logoOriginal ? [PNG_NOTE] : [])];
-    notes.replaceChildren(...[...new Set(texts)].map((t) => {
-      const i = h('span', { 'aria-hidden': 'true' }); i.innerHTML = icon('bad', 16);
-      return h('p', { class: 'logo-tool__note' }, i, t);
-    }));
+    const joined = [...new Set(texts)].join('\n');
+    if (joined !== notes.dataset.text) { // replacing the nodes re-announces them, so only on a real change
+      notes.dataset.text = joined;
+      notes.replaceChildren(...(joined ? joined.split('\n') : []).map((t) => {
+        const i = h('span', { 'aria-hidden': 'true' }); i.innerHTML = icon('bad', 16);
+        return h('p', { class: 'logo-tool__note' }, i, t);
+      }));
+    }
   }
   sync(ctx, refresh);
 }
