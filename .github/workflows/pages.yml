@@ -27,6 +27,8 @@ jobs:
           node-version-file: .nvmrc
       - name: Install and build
         run: npm ci && npm run build
+        env:
+          VITE_CF_BEACON_TOKEN: ${{ vars.CF_BEACON_TOKEN }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

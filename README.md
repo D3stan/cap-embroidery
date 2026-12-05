@@ -22,6 +22,10 @@ npm run dev
 npm run check
 ```
 
+## Privacy
+
+The hosted site uses [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/): cookieless, aggregate page views only, no cookies and no personal data. Your designs, logos and fonts never leave your browser.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
