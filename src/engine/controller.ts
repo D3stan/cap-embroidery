@@ -4,7 +4,7 @@ import { exportPng, exportSvg, specMd } from './exports';
 import { FONTS, getCustomFont, loadFont, registerCustomFont } from './fonts';
 import { loadCustomFontFile } from './customFont';
 import { layout } from './layout';
-import { inkSize as paintInk, paint } from './paint';
+import { bbox, inkSize as paintInk, MASK_PAD, paint } from './paint';
 import type { SceneApi } from './scene';
 import { starPath } from './star';
 import { checkDesign, PPM, type MaskIn } from './stitch';
@@ -41,26 +41,16 @@ export function planJobs(prev: DesignState | null, next: DesignState, force: { l
 }
 
 const STAR: LogoAsset = { kind: 'star', aspect: 1, path: starPath(), warnings: [] };
+const PREVIEW_FAILED = "The 3D preview couldn't load. Reload the page to try again.";
 const MISSING_FONT = "This design uses a custom font that isn't on this device.";
 const nope = (w: string) => () => { throw new Error(`not implemented (${w})`); };
-const MASK_PAD = 2; // mm; must match paint.ts
 const BOX_W = 100, BOX_H = 60;
 
-/** Layout-mm bbox of a path's points (as paint.ts does for the mask origin). */
-function pathBox(cmds: PathCmd[]): [number, number] {
-  let x = Infinity, y = Infinity;
-  for (const c of cmds) for (const [kx, ky] of [['x', 'y'], ['x1', 'y1'], ['x2', 'y2']] as const) {
-    if (c[kx] === undefined || c[ky] === undefined) continue;
-    x = Math.min(x, c[kx]); y = Math.min(y, c[ky]);
-  }
-  return [x, y];
-}
-
 /** Maps a finding's mask-mm points to artwork coords: mm from the centre of the artwork canvas, y down. */
-function toArtwork(f: Finding, l: Layout, lg: LogoAsset | null): Finding {
+export function toArtwork(f: Finding, l: Layout, lg: LogoAsset | null): Finding {
   if (!f.at || (f.part !== 'text' && f.part !== 'logo')) return f;
   let b0: number, b1: number;
-  if (f.part === 'text') [b0, b1] = pathBox(l.text);
+  if (f.part === 'text') [b0, b1] = bbox(l.text);
   else {
     const h = (l.logo!.size * Math.hypot(1, lg?.aspect || 1)) / 2;
     b0 = l.logo!.cx - h; b1 = l.logo!.cy - h;
@@ -101,6 +91,7 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
     if (errorCbs.length) errorCbs.forEach((cb) => cb(m)); else earlyErrors.push(m);
   };
   const changed = () => changeCbs.forEach((cb) => cb());
+  let changePending = false; // fired from step(), once the change is laid out and painted
 
   const colorCv = document.createElement('canvas'), bumpCv = document.createElement('canvas');
   const flatCv = document.createElement('canvas');
@@ -153,7 +144,7 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
       workerDead = true; worker = null; local();
     }
   };
-  const scheduleStitch = () => { setStatus({ checking: true }); clearTimeout(stitchTimer); stitchTimer = setTimeout(runStitch, 400); };
+  const scheduleStitch = () => { setStatus({ checking: true }); jobId++; /* drops results of jobs in flight */ clearTimeout(stitchTimer); stitchTimer = setTimeout(runStitch, 400); };
 
   // ---- pipeline ----
   const flatUpdate = () => {
@@ -208,7 +199,7 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
           registerCustomFont(null); customInfo = null;
           emitError(`The custom font couldn't be used (${msg(e)}); switched to the default font.`);
           state = clamp({ ...state, fontId: DEFAULTS.fontId });
-          changed(); schedule();
+          changePending = true; schedule();
           return;
         }
         fontLabel = f.label; fontLicence = f.licence; usedCustom = f.custom;
@@ -217,7 +208,7 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
         if (applied && (s.fontId !== applied.fontId || s.weight !== applied.weight || s.italic !== applied.italic)) {
           // keep the previous font
           state = clamp({ ...state, fontId: applied.fontId, weight: applied.weight, italic: applied.italic });
-          changed(); schedule();
+          changePending = true; schedule();
         }
         return;
       }
@@ -236,6 +227,7 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
       if (jobs.geometry || needPush || jobs.colors) pushDecal(s, l);
     }
     applied = s;
+    if (changePending) { changePending = false; changed(); }
     if (jobs.stitch) scheduleStitch();
   }
 
@@ -255,14 +247,15 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
     if (!scheduled) { scheduled = true; requestAnimationFrame(run); }
   }
 
-  // three.js stays out of the entry chunk; a failed import is the same as no WebGL
-  const sceneP = Promise.all([import('./scene'), import('./wrap')]).then(async ([m, w]) => {
+  // three.js stays out of the entry chunk; a failed chunk import must read as a plain message
+  const libs = Promise.all([import('./scene'), import('./wrap')]).catch(() => { throw new Error(PREVIEW_FAILED); });
+  const sceneP = libs.then(([m, w]) => {
     decalGeometry = w.decalGeometry; // wrap.ts also imports three
     return m.initScene(view, emitError, (lost) => setStatus({ scene: lost ? 'lost' : 'ready' }));
   }).then((sc) => {
     scene = sc;
     if (curView !== 'left') sc.setView(curView, state.yoff);
-    setStatus({ scene: 'ready' });
+    if (status.scene !== 'lost') setStatus({ scene: 'ready' }); // the context may be lost while the model loads
     schedule();
     return sc;
   });
@@ -301,10 +294,10 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
     set(patch) {
       const next = clamp({ ...state, ...patch });
       if ((Object.keys(next) as (keyof DesignState)[]).every((k) => next[k] === state[k])) return;
-      state = next; changed(); schedule();
+      state = next; changePending = true; schedule();
     },
     get: () => ({ ...state }),
-    setLogo(a) { logo = a; logoDirty = true; changed(); schedule(); },
+    setLogo(a) { logo = a; logoDirty = true; changePending = true; schedule(); },
     async setCustomFont(f) {
       if (!f) {
         registerCustomFont(null); customInfo = null;
@@ -313,7 +306,7 @@ export async function createEngine(view: HTMLElement, initial: DesignState, flat
         const { parsed } = await loadCustomFontFile(f.bytes); // re-validates; throws a readable message
         registerCustomFont(parsed); customInfo = f; warnedMissing = false;
       }
-      fontDirty = true; changed(); schedule();
+      fontDirty = true; changePending = true; schedule();
     },
     setView(v) { curView = v; scene?.setView(v, state.yoff); },
     getView: () => curView,

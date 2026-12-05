@@ -73,13 +73,18 @@ export interface Finding {
   limit?: number;
   count?: number;
   chars?: string;
-  /** mm, artwork coords */
+  /** mm from the 100×60 box centre, y down */
   at?: { x: number; y: number }[];
   msg: string;
 }
 
 export interface EngineStatus { scene: 'loading' | 'ready' | 'failed' | 'lost'; checking: boolean }
-export interface FlatOpts { pxPerMM: number; limitBox?: boolean; rings?: { x: number; y: number }[] }
+export interface FlatOpts {
+  pxPerMM: number;
+  limitBox?: boolean;
+  /** mm from the 100×60 box centre, y down (same as `Finding.at`) */
+  rings?: { x: number; y: number }[];
+}
 export interface BundleFile { name: string; blob: Blob; main?: boolean }
 export interface LogoBlob { bytes: ArrayBuffer; type: string; name: string }
 export interface FontBlob { bytes: ArrayBuffer; name: string }
@@ -126,6 +131,7 @@ export interface Engine {
 }
 
 export type SlotApi = Pick<Engine, 'set' | 'get' | 'setLogo' | 'setCustomFont' | 'onReport' | 'onStatus' | 'drawFlat' | 'inkSize'> & {
+  /** fires after the design is laid out and painted; redraw the artwork here */
   onChange(cb: () => void): void;
 };
 

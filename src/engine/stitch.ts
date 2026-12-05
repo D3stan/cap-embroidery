@@ -145,6 +145,7 @@ export function checkMask(m: Uint8Array, w: number, h: number, name: string): Fi
   const op = opening(m, w, h, (MIN_STROKE / 2) * PPM);
   let lost = 0;
   for (let i = 0; i < N; i++) if (m[i] && !op[i]) lost++;
+  // thin-joins: value is an area in mm², limit a width in mm
   if (lost)
     out.push({ level: 'WARN', code: 'thin-joins', part, value: lost / a, limit: MIN_STROKE, msg: `${name}: ${(lost / a).toFixed(2)} mm² of serifs/crossbars/joins are ${HARD_MIN}-${MIN_STROKE} mm, digitizer will widen` });
   // 2. gaps between separate parts

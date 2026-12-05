@@ -146,10 +146,20 @@ describe('default design', () => {
   const L = layout(DEFAULTS, font, star);
   const text = raster(L.text, 0.2, 'text');
 
-  // text + the star logo, as the browser measures "Stitched area" 
-  const lo = Math.min(text.x0, L.logo!.cx - L.logo!.size / 2), hi = Math.max(text.x1, L.logo!.cx + L.logo!.size / 2);
-  const totalW = hi - lo + 0.2;
-  const r = checkDesign({ masks: [text], xh: L.xh, inkW: totalW, inkH: text.inkH });
+  // the star as paint.ts draws it: unit-box path scaled to `size`, rotated about its centre; emboldened by 0.4 mm
+  const lg = L.logo!, cs = Math.cos(lg.angle), sn = Math.sin(lg.angle);
+  const starCmds = star.path.map((c) => {
+    const o: PathCmd = { type: c.type };
+    for (const [kx, ky] of [['x', 'y'], ['x1', 'y1'], ['x2', 'y2']] as const) {
+      if (c[kx] === undefined || c[ky] === undefined) continue;
+      const px = (c[kx]! - 0.5) * lg.size, py = (c[ky]! - 0.5) * lg.size;
+      o[kx] = lg.cx + px * cs - py * sn; o[ky] = lg.cy + px * sn + py * cs;
+    }
+    return o;
+  });
+  const logo = raster(starCmds, 0.4, 'logo');
+  const totalW = Math.max(text.x1, logo.x1) - Math.min(text.x0, logo.x0) + 0.2;
+  const r = checkDesign({ masks: [text, logo], xh: L.xh, inkW: totalW, inkH: text.inkH });
 
   it('capH is 8.2 and the design is about 95 mm wide', () => {
     expect(DEFAULTS.capH).toBe(8.2);

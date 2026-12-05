@@ -4,7 +4,7 @@ export type PaintMode = 'color' | 'bump' | 'mask-text' | 'mask-logo';
 
 const EMB_TEXT = 0.2; // emboldening stroke (mm), matches layout bounds
 const EMB_LOGO = 0.4;
-const MASK_PAD = 2;   // mm around the single element in mask modes
+export const MASK_PAD = 2;   // mm around the single element in mask modes
 
 const r = (n: number | undefined) => +(n ?? 0).toFixed(3);
 
@@ -35,7 +35,7 @@ function mapCmds(cmds: PathCmd[], f: (x: number, y: number) => [number, number])
   });
 }
 
-function bbox(cmds: PathCmd[]): [number, number, number, number] {
+export function bbox(cmds: PathCmd[]): [number, number, number, number] {
   const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const c of cmds) {
     for (const [kx, ky] of PAIRS) {
