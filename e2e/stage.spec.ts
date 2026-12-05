@@ -106,6 +106,6 @@ test('no WebGL: Artwork full size, note, no 3D toggle or View', async ({ page },
   await expect(page.getByRole('radiogroup', { name: 'Camera view' })).toBeHidden();
   await expect(page.locator('.art__canvas')).toBeVisible();
   await expect(page.locator('.toast')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Get files' })).toBeVisible(); // everything else works
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Get files' })).toBeVisible(); // everything else works
   await shot(page, info, 'no-webgl');
 });

@@ -1,0 +1,11 @@
+.logo-tool { display: flex; flex-direction: column; gap: var(--sp-4); }
+.logo-tool [hidden] { display: none; }
+.logo-tool__group { display: flex; flex-direction: column; gap: var(--sp-2); }
+.logo-tool__label { font: var(--fw-medium) var(--fs-small) / var(--lh-tight) var(--font-ui); color: var(--text-2); }
+.logo-tool__notes { display: flex; flex-direction: column; gap: var(--sp-2); }
+.logo-tool__notes:empty { display: none; }
+.logo-tool__note {
+  display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm);
+  background: var(--warn-soft); color: var(--warn); font: var(--fs-small) / var(--lh-body) var(--font-ui);
+}
+.logo-tool__note svg { flex: none; margin-top: 2px; }

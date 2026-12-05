@@ -1,0 +1,4 @@
+.about { font-size: var(--fs-body); line-height: var(--lh-body); padding-bottom: var(--sp-2); }
+.about h3 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-small); font-weight: var(--fw-semibold); color: var(--text-2); }
+.about p { margin: 0 0 var(--sp-2); }
+.about a { color: var(--accent-text); text-underline-offset: 2px; }

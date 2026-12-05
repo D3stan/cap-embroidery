@@ -1,0 +1,2 @@
+.colours-tool { display: flex; flex-direction: column; gap: var(--sp-4); }
+.colours-tool [hidden] { display: none; }

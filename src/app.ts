@@ -123,9 +123,7 @@ export function createApp(engine: EngineX, init: { logo?: LogoBlob; font?: FontB
       save();
     },
     async exportDesignFile() {
-      save();
-      await store.flushAutosave();
-      return new File([await store.exportDesign('current')], store.designFileName(engine.get().text), { type: 'application/json' });
+      return new File([store.exportCurrent(engine.get(), logoBlob, fontBlob)], store.designFileName(engine.get().text), { type: 'application/json' });
     },
     async loadDesign(id) {
       const r = await read(id);
@@ -137,11 +135,7 @@ export function createApp(engine: EngineX, init: { logo?: LogoBlob; font?: FontB
       return r.warnings;
     },
     async deleteDesign(id) { await store.deleteDesign(id); designsChanged(); },
-    async exportDesign() {
-      save();
-      await store.flushAutosave();
-      download(await store.exportDesign('current'), store.designFileName(engine.get().text));
-    },
+    async exportDesign() { download(store.exportCurrent(engine.get(), logoBlob, fontBlob), store.designFileName(engine.get().text)); },
     async exportAllDesigns() { download(await store.exportDesigns(), 'cap-designs-backup.cap.json'); },
     async importDesigns(file) {
       const infos = await store.importDesigns(file);
