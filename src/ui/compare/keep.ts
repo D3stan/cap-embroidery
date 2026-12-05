@@ -3,7 +3,7 @@ import { announce } from '../announce';
 import { openSheet } from '../components/sheet';
 import { toast } from '../components/toast';
 import { h } from '../dom';
-import { fail, keepUnsaved, resetHistory, setCurrent } from '../menus';
+import { BLOCKED, fail, keepUnsaved, resetHistory, setCurrent } from '../menus';
 import type { Ctx, DesignTarget } from '../types';
 
 export interface KeepOpts {
@@ -12,8 +12,11 @@ export interface KeepOpts {
   leave(): void;
 }
 
+let running = false; // a second Keep (Cmd+S, Keep…) while one runs would save "Unsaved work" twice
+
 /** Keep sheet (03-ux §7.5): A stays current, or B becomes current and unsaved A goes to "Unsaved work <date>". The choice runs after the sheet closed, so focus lands where `leave()` puts it. */
 export function openKeep(ctx: Ctx, o: KeepOpts, opener: HTMLElement): void {
+  if (running) return;
   let choice: 'a' | 'b' | null = null;
   const btn = (c: 'a' | 'b', primary: boolean) => h('button', { type: 'button', class: `dsg__btn${primary ? ' dsg__btn--primary' : ''}`, onclick: () => { choice = c; s.close(); } },
     `Keep ${c.toUpperCase()} · ${c === 'a' ? o.a : o.b}`);
@@ -25,18 +28,25 @@ export function openKeep(ctx: Ctx, o: KeepOpts, opener: HTMLElement): void {
   });
 
   async function run(c: 'a' | 'b'): Promise<void> {
+    if (running) return;
     if (c === 'a') { o.leave(); toast.show({ msg: `Kept A, ${o.a}` }); return; }
+    running = true;
+    const before = { state: ctx.engine.get(), assets: ctx.app.currentAssets() };
     try {
-      const state = o.bTarget.get(), assets = o.bTarget.assets();
       await keepUnsaved(ctx); // while the engine still holds A; a storage error aborts and keeps both sides
-      o.leave();
+      const state = o.bTarget.get(), assets = o.bTarget.assets(); // read late: B may have been edited during the await
       await ctx.app.restoreAssets(assets);
       ctx.engine.set(state);
       resetHistory(ctx);
       setCurrent(o.bId, o.b);
+      o.leave(); // last: any failure above leaves the comparison and B intact
       toast.show({ msg: `Kept B, ${o.b}` });
       announce(`Kept B, ${o.b}`);
-    } catch (e) { fail(ctx, e); }
+    } catch (e) {
+      await ctx.app.restoreAssets(before.assets).catch(() => {}); // put A back if it was half switched
+      ctx.engine.set(before.state);
+      if (ctx.app.storageStatus() === 'blocked') toast.show({ msg: BLOCKED, alert: true }); else fail(ctx, e);
+    } finally { running = false; }
   }
 }
 

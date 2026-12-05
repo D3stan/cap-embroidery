@@ -93,7 +93,10 @@ export async function keepUnsaved(ctx: Ctx): Promise<void> {
   let differs = hasWork();
   if (session.id) {
     const saved = await app.readDesign(session.id).catch(() => null); // deleted meanwhile: treat as never saved
-    differs = !saved || toHash(saved.state) !== toHash(engine.get()) || !!saved.assets.logo !== app.hasLogo();
+    const cur = app.currentAssets(), L = saved?.assets.logo?.blob, C = cur.logo?.blob; // logo: same name and size = same file
+    differs = !saved || toHash(saved.state) !== toHash(engine.get()) || !!L !== !!C
+      || (!!L && (L.name !== C!.name || L.bytes.byteLength !== C!.bytes.byteLength))
+      || (saved.assets.font?.blob.name ?? null) !== app.customFontName();
   }
   if (!differs) return;
   const id = await app.saveDesign(`Unsaved work ${new Date().toLocaleString()}`);

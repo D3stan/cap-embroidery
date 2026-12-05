@@ -17,7 +17,7 @@ import type {
 /** Engine plus hooks only main.ts/app.ts need. */
 export interface EngineX extends Engine {
   /** fires after every state/logo/font change (autosave, hash) */
-  onChange(cb: () => void): void;
+  onChange(cb: () => void): () => void;
   reportError(msg: string): void;
   /** the user-supplied logo and font currently applied (never the default star) */
   getAssets(): { logo: LogoAsset | null; font: CustomFont | null };
@@ -274,7 +274,7 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
     scene = sc;
     sub?.parentStatus((p) => { if (!destroyed) setStatus({ scene: p.scene }); }); // B follows A's context loss
     if (!sub) { primary = sc as SceneApi; if (curView !== 'left') primary.setView(curView, state.yoff); }
-    if (status.scene !== 'lost') setStatus({ scene: 'ready' }); // the context may be lost while the model loads
+    if (status.scene !== 'lost') setStatus({ scene: sc ? 'ready' : 'failed' }); // the context may be lost while the model loads; a headless compare slot (no WebGL) stays failed
     schedule();
     return sc;
   });
@@ -290,8 +290,10 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
     c.width = Math.max(1, Math.round(BOX_W * k)); c.height = Math.max(1, Math.round(BOX_H * k));
     const g = c.getContext('2d')!;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = (usedState ?? state).capColor;
-    g.fillRect(0, 0, c.width, c.height);
+    if (o.bg !== false) {
+      g.fillStyle = (usedState ?? state).capColor;
+      g.fillRect(0, 0, c.width, c.height);
+    }
     if (!L) return;
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.drawImage(colorCv, (BOX_W / 2 - L.W / 2) * k, (BOX_H / 2 - L.H / 2) * k, L.W * k, L.H * k);
@@ -378,7 +380,7 @@ async function build(view: HTMLElement | null, initial: DesignState, flat?: HTML
       const e = earlyErrors; earlyErrors = [];
       e.forEach(cb);
     },
-    onChange: (cb) => { changeCbs.push(cb); },
+    onChange: (cb) => { changeCbs.push(cb); return () => void changeCbs.splice(changeCbs.indexOf(cb) >>> 0, 1); },
     reportError: emitError,
     destroy() {
       destroyed = true; registerCustomFont(null, fontKey); jobId++; clearTimeout(stitchTimer); worker?.terminate(); worker = null;

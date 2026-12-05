@@ -29,7 +29,8 @@ function setup(status: 'ok' | 'blocked' | 'quota' = 'ok') {
     return id;
   });
   const app = {
-    storageStatus: () => status, hasLogo: () => false, customFontName: () => null, saveDesign,
+    storageStatus: () => status, hasLogo: () => false, customFontName: () => null as string | null, saveDesign,
+    currentAssets: () => ({ logo: null, font: null }) as unknown,
     listDesigns: () => store.listDesigns(),
     renameDesign: vi.fn(async (id: string, name: string) => { await store.renameDesign(id, name); changed.forEach((f) => f()); }),
     duplicateDesign: async (id: string) => { const r = await store.duplicateDesign(id); changed.forEach((f) => f()); return r; },
@@ -293,6 +294,27 @@ describe('My designs', () => {
     expect(saveDesign).toHaveBeenCalledTimes(1); // edited since the save
     saveDesign.mockRejectedValueOnce(new Error('Not enough space on this device.'));
     await expect(keepUnsaved(ctx)).rejects.toThrow('space');
+  });
+
+  it('keepUnsaved: a swapped logo or a changed custom font counts as an edit', async () => {
+    const { ctx, saveDesign, app } = setup();
+    const blob = (name: string, n: number) => ({ bytes: new ArrayBuffer(n), type: 'image/png', name });
+    await store.saveDesign('Saved', ctx.engine.get(), undefined, undefined, { id: 's' });
+    setCurrent('s', 'Saved');
+    const a = app as unknown as Record<string, unknown>;
+    a.readDesign = async () => ({ state: ctx.engine.get(), assets: { logo: { asset: {}, blob: blob('a.png', 3) }, font: null }, warnings: [] });
+    a.hasLogo = () => true;
+    const logo = (b: ReturnType<typeof blob>) => { a.currentAssets = () => ({ logo: { asset: {}, blob: b }, font: null }); };
+    logo(blob('a.png', 3));
+    await keepUnsaved(ctx);
+    expect(saveDesign).not.toHaveBeenCalled(); // same logo
+    logo(blob('b.png', 3));
+    await keepUnsaved(ctx);
+    expect(saveDesign).toHaveBeenCalledTimes(1); // swapped logo
+    logo(blob('a.png', 3));
+    a.customFontName = () => 'Fancy';
+    await keepUnsaved(ctx);
+    expect(saveDesign).toHaveBeenCalledTimes(2); // font added
   });
 
   it('opening a design aborts when the backup fails, and clears undo history when it loads', async () => {

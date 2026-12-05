@@ -43,8 +43,5 @@
 .cmpsheet__empty { margin: 0; color: var(--text-2); font-size: var(--fs-small); }
 .cmpsheet__empty[hidden] { display: none; }
 .cmplab__st, .cmplab__warn { flex: none; font-style: normal; font-weight: var(--fw-semibold); }
-.cmplab__warn { color: var(--warn-text, var(--text-2)); font-weight: var(--fw-regular); }
-.cmplab__warn:empty, .cmplab__st:empty { display: none; }
-.cmplab__st, .cmplab__warn { flex: none; font-style: normal; font-weight: var(--fw-semibold); }
 .cmplab__warn { color: var(--warn); font-weight: var(--fw-regular); }
 .cmplab__warn:empty, .cmplab__st:empty { display: none; }

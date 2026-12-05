@@ -74,7 +74,7 @@ export function mount(ctx: Ctx): void {
       const labels = createLabels({ a: session.name, b: name, onPick: pick });
       ctx.slots.stage.append(divider.el, labels.el);
       live = { b, bId: id ?? null, bName: name, divider, labels, art: createArtworkCompare(ctx, slot) };
-      if (warn) labels.warn('b', 'Font missing');
+      if (src.state.fontId === 'custom' && !src.assets.font) labels.warn('b', 'Font missing');
       feed('a', lastA, () => engine.get());
       slot.onReport((r) => { feed('b', r, slot.get); badges(); });
       badges();
@@ -86,10 +86,12 @@ export function mount(ctx: Ctx): void {
     } catch (e) { teardown(); fail(ctx, e); } finally { starting = false; }
   }
 
+  let asking = false;
   async function exit(): Promise<void> {
-    if (!live) return;
+    if (!live || asking) return;
     if (history.forSide('b').canUndo()) { // B has edits that exist nowhere else
-      const r = await confirmDiscard((document.activeElement as HTMLElement | null) ?? document.body);
+      asking = true;
+      const r = await confirmDiscard((document.activeElement as HTMLElement | null) ?? document.body).finally(() => { asking = false; });
       if (r === 'keep') { cmd.emit('keep'); return; }
       if (r !== 'discard' || !live) return;
     }

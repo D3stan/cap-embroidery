@@ -82,6 +82,8 @@ export interface EngineStatus { scene: 'loading' | 'ready' | 'failed' | 'lost'; 
 export interface FlatOpts {
   pxPerMM: number;
   limitBox?: boolean;
+  /** false: leave the cap colour out (transparent canvas), for ghost overlays */
+  bg?: boolean;
   /** mm from the 100×60 box centre, y down (same as `Finding.at`) */
   rings?: { x: number; y: number }[];
 }
@@ -132,7 +134,7 @@ export interface Engine {
 
 export type SlotApi = Pick<Engine, 'set' | 'get' | 'setLogo' | 'setCustomFont' | 'onReport' | 'onStatus' | 'drawFlat' | 'inkSize'> & {
   /** fires after the design is laid out and painted; redraw the artwork here */
-  onChange(cb: () => void): void;
+  onChange(cb: () => void): () => void;
 };
 
 export interface CompareApi {

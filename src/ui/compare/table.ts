@@ -23,7 +23,7 @@ export const failCount = (side: Side): number | null => {
 const cell = (kind: 'ok' | 'bad' | null, text: string, best: boolean): HTMLElement => {
   const ic = h('span', { class: 'cmptbl__i', 'data-kind': kind, 'aria-hidden': 'true' });
   if (kind) ic.innerHTML = icon(kind === 'ok' ? 'ok' : 'x', 16);
-  return h('td', { class: 'cmptbl__c', 'data-best': best }, kind && ic, text);
+  return h('td', { class: 'cmptbl__c', 'data-best': best }, kind && ic, text, best && h('span', { class: 'sr-only' }, ' (better)'));
 };
 
 /** A vs B (04-ui §3.15): Overall, Size, one row per check failing on either side; the better cell is bold. */
@@ -46,6 +46,6 @@ export function compareTable(): HTMLElement {
   }
   return h('table', { class: 'cmptbl' },
     h('caption', { class: 'sr-only' }, 'Embroidery check, A compared with B'),
-    h('thead', null, h('tr', null, h('td', null, h('span', { class: 'sr-only' }, 'Check')), h('th', { scope: 'col' }, 'A'), h('th', { scope: 'col' }, 'B'))),
+    h('thead', null, h('tr', null, h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Check')), h('th', { scope: 'col' }, 'A'), h('th', { scope: 'col' }, 'B'))),
     h('tbody', null, rows));
 }

@@ -78,6 +78,29 @@ describe('Keep sheet', () => {
   });
 });
 
+describe('Keep B failures and re-entry', () => {
+  it('a failing restoreAssets keeps B intact, A unchanged, and the comparison open', async () => {
+    const { ctx, engine, app, b, leave } = await setup();
+    vi.spyOn(app, 'restoreAssets').mockRejectedValueOnce(new Error('bad logo'));
+    openKeep(ctx, { a: 'My design', b: 'Copy', bTarget: b, bId: null, leave }, document.body);
+    click(/^Keep B/);
+    await vi.waitFor(() => expect(document.querySelector('.toast[role=alert]')).not.toBeNull(), { timeout: 3000 });
+    expect(leave).not.toHaveBeenCalled();
+    expect(engine.get().text).toBe('AAA');
+    expect(session.name).toBe('My design');
+  });
+
+  it('a second Keep B while one runs saves "Unsaved work" once', async () => {
+    const { ctx, app, b, leave } = await setup();
+    for (let i = 0; i < 2; i++) openKeep(ctx, { a: 'My design', b: 'Copy', bTarget: b, bId: null, leave }, document.body);
+    document.querySelectorAll('dialog').forEach((d) => [...d.querySelectorAll<HTMLElement>('button')].find((x) => /^Keep B/.test(x.textContent ?? ''))!.click());
+    await vi.waitFor(() => expect(leave).toHaveBeenCalled(), { timeout: 3000 });
+    await wait();
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(await app.listDesigns()).toHaveLength(1);
+  });
+});
+
 describe('Discard B? confirm', () => {
   it('resolves with the button pressed and focuses the title on open', async () => {
     const p = confirmDiscard(document.body);
