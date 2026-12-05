@@ -1,0 +1,41 @@
+.upload { position: relative; display: flex; flex-direction: column; gap: var(--sp-2); }
+.upload__tile, .upload__busy, .upload__done { border-radius: var(--r-md); }
+.upload__tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 96px; padding: var(--sp-3); text-align: center; cursor: pointer;
+  border: 1.5px dashed var(--line-strong); color: var(--text); touch-action: manipulation;
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+.upload[data-compact='true'] .upload__tile { min-height: 76px; padding: var(--sp-2); }
+.upload__tile:active { transform: scale(0.98); }
+.upload__tile[data-drag] { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.upload .sr-only:focus-visible ~ .upload__tile { outline: 2px solid var(--focus); outline-offset: 2px; }
+.upload__icon { display: grid; color: var(--text-2); }
+.upload__title { font: var(--fw-semibold) var(--fs-body) / var(--lh-tight) var(--font-ui); }
+.upload__help { font: var(--fs-small) / var(--lh-tight) var(--font-ui); color: var(--text-2); }
+.upload[data-state='error'] .upload__tile { border-color: var(--fail); }
+.upload__busy, .upload__done { display: none; align-items: center; gap: var(--sp-3); padding: var(--sp-3); box-shadow: inset 0 0 0 1px var(--line); background: var(--surface); }
+.upload[data-state='busy'] .upload__busy, .upload[data-state='done'] .upload__done { display: flex; }
+.upload[data-state='busy'] .upload__tile, .upload[data-state='done'] .upload__tile { display: none; }
+.upload__spinner { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--surface-2); border-top-color: var(--accent); animation: upload-spin 700ms linear infinite; }
+@keyframes upload-spin { to { transform: rotate(360deg); } }
+.upload__name { display: flex; min-width: 0; font: var(--fw-semibold) var(--fs-body) / var(--lh-tight) var(--font-ui); }
+.upload__head { overflow: hidden; text-overflow: ellipsis; white-space: pre; min-width: 0; }
+.upload__tail { flex: none; white-space: pre; }
+.upload__done { flex-wrap: wrap; }
+.upload__info { flex: 1 1 120px; min-width: 0; display: grid; gap: 2px; }
+.upload__meta { font: var(--fs-small) / var(--lh-tight) var(--font-ui); color: var(--text-2); }
+.upload__thumb {
+  flex: none; width: 56px; height: 56px; border-radius: var(--r-sm); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line);
+  background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 12px 12px;
+}
+.upload__thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.upload__btn {
+  flex: none; margin-left: auto; min-width: var(--tap); min-height: var(--tap); padding: 0 var(--sp-2); background: none; border: 0; border-radius: var(--r-sm); cursor: pointer;
+  font: var(--fw-semibold) var(--fs-small) / 1 var(--font-ui); color: var(--accent-text); transition: transform var(--dur-press) var(--ease-out);
+}
+.upload__btn:active { transform: scale(0.97); }
+.upload__error { margin: 0; font-size: var(--fs-small); color: var(--fail); }
+.upload__error:empty { margin-top: calc(-1 * var(--sp-2)); } /* keep the live region in the tree, no gap */
+@media (hover: hover) and (pointer: fine) { .upload__tile:hover { background: var(--surface-2); } .upload__tile[data-drag]:hover { background: var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { .upload__spinner { animation: none; opacity: 0.6; } }
+.upload__btn + .upload__btn { margin-left: 0; }

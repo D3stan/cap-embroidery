@@ -1,0 +1,26 @@
+.segmented {
+  --seg-gap: 2px;
+  position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr);
+  min-height: var(--tap); background: var(--surface-2); border-radius: var(--r-sm); isolation: isolate;
+}
+.segmented[data-glass='true'] { background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-radius: var(--r-pill); }
+.segmented__ind {
+  position: absolute; z-index: -1; top: var(--seg-gap); bottom: var(--seg-gap); left: var(--seg-gap);
+  width: calc((100% - 2 * var(--seg-gap)) / var(--n));
+  background: var(--surface); border-radius: calc(var(--r-sm) - 2px); box-shadow: var(--shadow-1);
+  transform: translateX(calc(var(--i) * 100%));
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.segmented[data-glass='true'] .segmented__ind { border-radius: var(--r-pill); }
+.segmented__opt {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--tap); min-height: var(--tap); padding: 0 var(--sp-3);
+  background: none; border: 0; border-radius: inherit; cursor: pointer; white-space: nowrap;
+  font: var(--fw-semibold) var(--fs-small) / 1 var(--font-ui); color: var(--text-2);
+  transition: color var(--dur-fast) ease, transform var(--dur-press) var(--ease-out);
+}
+.segmented[data-glass='true'] .segmented__opt { color: var(--text); }
+.segmented__opt[aria-checked='true'] { color: var(--text); }
+.segmented__opt:active { transform: scale(0.97); }
+.segmented__icon { display: grid; }
+@media (hover: hover) and (pointer: fine) { .segmented__opt[aria-checked='false']:hover { color: var(--text); } }
+@media (prefers-reduced-motion: reduce) { .segmented__ind { transition: none; } }
