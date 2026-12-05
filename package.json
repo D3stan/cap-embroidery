@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm run test && npm run build",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "screenshots": "README=1 playwright test e2e/readme.spec.ts --grep @readme --project=phone-light --project=desktop-dark --workers=1"
   },
   "dependencies": {
     "fflate": "^0.8.3",

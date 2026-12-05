@@ -10,6 +10,8 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',
   reporter: process.env.CI ? 'github' : 'list',
+  // README=1 (npm run screenshots) is the only run that includes the @readme screenshot spec
+  grepInvert: process.env.README ? undefined : /@readme/,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure', screenshot: 'only-on-failure' },

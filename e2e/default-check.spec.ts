@@ -4,7 +4,7 @@ test.setTimeout(90_000);
 
 // The check runs on painted masks in a worker; unit tests with happy-dom can't prove the default design passes it.
 test('default design has no FAIL findings', async ({ page }) => {
-  await page.goto('/?next');
+  await page.goto('/');
   await page.waitForFunction(() => (window as any).__capEngine, null, { timeout: 60_000 });
   const findings = await page.evaluate(() => new Promise<unknown[]>((res) => {
     const e = (window as any).__capEngine;

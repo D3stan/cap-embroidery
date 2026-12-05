@@ -6,7 +6,7 @@ import type { Ctx } from '../types';
 const a = (href: string, label: string) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label);
 export const REPO = 'https://github.com/D3stan/cap-embroidery';
 
-// TODO(U16): pages.yml sets VITE_APP_VERSION from the git tag; package.json stays 0.0.0 by design
+// pages.yml sets VITE_APP_VERSION (git tag or short sha); unset in dev, so no version line
 const VERSION = (import.meta.env as Record<string, string | undefined>).VITE_APP_VERSION;
 
 export function mount(ctx: Ctx): void {

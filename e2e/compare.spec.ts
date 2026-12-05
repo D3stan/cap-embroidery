@@ -7,7 +7,7 @@ const shot = (page: Page, name: string, project: string) => page.screenshot({ pa
 test('compare: wipe, side by side, ghost, divider keyboard, exit', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/?next');
+  await page.goto('/');
   await expect(page.locator('.shell')).toBeVisible();
   await expect(page.locator('#view canvas')).toBeVisible();
   const proj = info.project.name;

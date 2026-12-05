@@ -8,7 +8,7 @@ const shot = (page: Page, name: string, project: string) => page.screenshot({ pa
 const open = async (page: Page) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/?next');
+  await page.goto('/');
   await expect(page.locator('.shell')).toBeVisible();
   await expect(page.locator('#view canvas')).toBeVisible();
   return errors;
