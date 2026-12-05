@@ -5,10 +5,12 @@ import { openSheet } from './components/sheet';
 import { openPopover, type MenuItem } from './components/popover';
 import { setDesignName } from './topbar';
 import { DEFAULTS, toHash } from '../state';
+import { history } from './history';
 import type { Cmd, Ctx } from './types';
 
 const KEY = 'cap.session';
 const SEEN = 'cap.seen';
+const KEPT = 'cap.kept'; // id of the last "Unsaved work" this session kept, so the shared-link toast ignores it
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 export const BLOCKED = "This browser won't keep your designs (private mode or blocked storage). Use Export file to keep a copy.";
 
@@ -84,11 +86,31 @@ async function rename(ctx: Ctx): Promise<void> {
   } catch (e) { fail(ctx, e); }
 }
 
-/** Open a saved design. Work that isn't in any saved design is kept first as "Unsaved work <date>". */
-export async function openDesign(ctx: Ctx, id: string, name: string): Promise<void> {
+/** Keep work that isn't in any saved design (never saved, or edited since the saved copy) as "Unsaved work <date>" (03-ux §7.6). Rejects on storage errors, so callers abort instead of losing it. */
+export async function keepUnsaved(ctx: Ctx): Promise<void> {
   const { app, engine } = ctx;
-  if (!session.id && (toHash(engine.get()) || app.hasLogo())) await app.saveDesign(`Unsaved work ${new Date().toLocaleString()}`).catch(() => {});
-  const warnings = await app.loadDesign(id);
+  const hasWork = () => !!toHash(engine.get()) || app.hasLogo() || !!app.customFontName();
+  let differs = hasWork();
+  if (session.id) {
+    const saved = await app.readDesign(session.id).catch(() => null); // deleted meanwhile: treat as never saved
+    differs = !saved || toHash(saved.state) !== toHash(engine.get()) || !!saved.assets.logo !== app.hasLogo();
+  }
+  if (!differs) return;
+  const id = await app.saveDesign(`Unsaved work ${new Date().toLocaleString()}`);
+  try { localStorage.setItem(KEPT, id); } catch { /* blocked */ }
+}
+
+/** The engine was changed behind ctx.design() (open, import, start new): old undo steps would overwrite the new design. */
+export function resetHistory(ctx: Ctx): void {
+  history.forSide('a').clear();
+  ctx.store.set({ canUndo: false, canRedo: false });
+}
+
+/** Open a saved design after keeping the current work. */
+export async function openDesign(ctx: Ctx, id: string, name: string): Promise<void> {
+  await keepUnsaved(ctx);
+  const warnings = await ctx.app.loadDesign(id);
+  resetHistory(ctx);
   setCurrent(id, name);
   toast.show({ msg: warnings[0] ?? `Opened ${name}` });
 }
@@ -96,7 +118,7 @@ export async function openDesign(ctx: Ctx, id: string, name: string): Promise<vo
 function note(trigger: HTMLElement, ctx: Ctx): void {
   const menu = document.querySelector(`.menu[aria-labelledby="${trigger.id}"]`);
   const st = ctx.app.storageStatus();
-  menu?.append(h('p', { class: 'menu__note', 'data-state': st },
+  menu?.append(h('p', { class: 'menu__note', role: 'none', 'data-state': st },
     st === 'ok' ? 'Saved on this device' : st === 'blocked' ? 'Not saved: storage blocked. Use Export file to keep a copy.' : 'Not enough space on this device. Delete old designs or Export all.'));
 }
 
@@ -112,7 +134,7 @@ export function mount(ctx: Ctx): void {
   };
   ctx.slots.topbar.querySelector('[aria-label="More"]')?.setAttribute('aria-haspopup', 'menu');
 
-  cmd.on('design-menu', (el) => open(el, [item('Save', 'save', fine ? `${MOD}S` : undefined), item('Save as copy', 'save-copy'), item('Rename', 'rename'), item('Compare…', 'compare'), item('My designs…', 'my-designs')], true));
+  cmd.on('design-menu', (el) => open(el, [item('Save', 'save', fine ? `${MOD}S` : undefined), item('Save as copy', 'save-copy'), item('Rename', 'rename'), { label: 'Export file', run: () => void app.exportDesign().catch((e) => fail(ctx, e)) }, item('Compare…', 'compare'), item('My designs…', 'my-designs')], true));
   cmd.on('more-menu', (el) => open(el, [item('Compare…', 'compare'), item('Share link', 'share'), item('About & credits', 'about')], false));
   cmd.on('save', () => void save(ctx, false));
   cmd.on('save-copy', () => void save(ctx, true));
@@ -132,7 +154,9 @@ export function mount(ctx: Ctx): void {
   } catch { /* blocked or corrupt */ }
   void app.listDesigns().then((list) => {
     if (session.id && !list.some((d) => d.id === session.id)) setCurrent(null, 'My design');
-    const fresh = list.find((d) => d.name.startsWith('Unsaved work ') && Date.now() - d.savedAt < 15_000); // main.ts just kept it for a shared link
+    let kept: string | null = null;
+    try { kept = localStorage.getItem(KEPT); } catch { /* blocked */ }
+    const fresh = list.find((d) => d.id !== kept && d.name.startsWith('Unsaved work ') && Date.now() - d.savedAt < 15_000); // main.ts just kept it for a shared link
     let returning = false;
     try { returning = localStorage.getItem(SEEN) !== null; localStorage.setItem(SEEN, '1'); } catch { /* blocked */ }
     if (fresh) toast.show({ msg: 'Your previous design is in My designs', action: { label: 'Open', run: () => cmd.emit('my-designs') } });
@@ -141,12 +165,13 @@ export function mount(ctx: Ctx): void {
         msg: 'Restored your last design',
         action: {
           label: 'Start new',
-          run: () => {
+          run: () => void keepUnsaved(ctx).then(() => {
             ctx.engine.set(DEFAULTS);
             if (app.hasLogo()) app.removeLogo();
             if (app.customFontName()) app.removeFont();
+            resetHistory(ctx);
             setCurrent(null, 'My design');
-          },
+          }, (e) => fail(ctx, e)),
         },
       });
     }

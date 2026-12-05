@@ -3,7 +3,7 @@ import { toast } from '../components/toast';
 import { openSheet } from '../components/sheet';
 import { openPopover } from '../components/popover';
 import { createDesignRow } from '../components/designRow';
-import { BLOCKED, fail, mount as mountMenus, openDesign, session, setCurrent } from '../menus';
+import { BLOCKED, fail, keepUnsaved, mount as mountMenus, openDesign, resetHistory, session, setCurrent } from '../menus';
 import * as store from '../../storage';
 import type { DesignSummary } from '../../engine/types';
 import type { Ctx } from '../types';
@@ -25,6 +25,7 @@ async function del(ctx: Ctx, d: DesignSummary): Promise<void> {
     const full = await app.readDesign(d.id); // kept in memory for Undo
     await app.deleteDesign(d.id);
     if (session.id === d.id) setCurrent(null, session.name); // the work stays in the editor, just no longer saved
+    // shortcut: one toast at a time, so a later toast replaces "Deleted · Undo" and the delete is final; upgrade with a toast queue
     toast.show({
       msg: 'Deleted', ms: 0, // Undo is the only way back, so no timeout (WCAG 2.2.1)
       action: {
@@ -63,8 +64,10 @@ export function openMyDesigns(ctx: Ctx, opener: HTMLElement): void {
     const f = file.files?.[0];
     file.value = '';
     if (!f) return;
-    app.importDesigns(f).then((infos) => {
-      if (infos.length === 1) { setCurrent(infos[0]!.id, infos[0]!.name); s.close(); } // a single design is opened by the app
+    // a single design is opened by the app, so the current work is kept first
+    const single = f.text().then((t) => (JSON.parse(t) as { designs?: unknown[] }).designs?.length === 1).catch(() => false); // bad files are reported by the import itself
+    single.then(async (one) => { if (one) await keepUnsaved(ctx); return app.importDesigns(f); }).then((infos) => {
+      if (infos.length === 1) { resetHistory(ctx); setCurrent(infos[0]!.id, infos[0]!.name); s.close(); }
       toast.show({ msg: infos.length === 1 ? `Imported ${infos[0]!.name}` : infos.length ? `Imported ${infos.length} designs` : 'No designs found in that file' });
     }, (e) => fail(ctx, e));
   });
@@ -78,6 +81,7 @@ export function openMyDesigns(ctx: Ctx, opener: HTMLElement): void {
   ]);
 
   const render = () => {
+    const at = rows.findIndex((r) => r.el.contains(document.activeElement)); // the list is rebuilt, so focus must be put back
     rows.forEach((r) => r.destroy());
     const b = blocked();
     saveBtn.setAttribute('aria-disabled', String(b));
@@ -86,6 +90,7 @@ export function openMyDesigns(ctx: Ctx, opener: HTMLElement): void {
     saveBtn.parentElement!.hidden = list.length === 0; // the empty state has its own Save button
     if (!list.length) {
       rows = [];
+      if (at >= 0) body.closest('dialog')?.querySelector<HTMLElement>('.sheet__title')?.focus(); // nothing left to focus
       content.replaceChildren(h('div', { class: 'dsg__empty' },
         b && h('p', { class: 'dsg__err', role: 'note' }, BLOCKED),
         h('h3', null, 'Nothing saved yet'),
@@ -102,6 +107,7 @@ export function openMyDesigns(ctx: Ctx, opener: HTMLElement): void {
       return row;
     });
     content.replaceChildren(h('ul', { class: 'dsg__list', role: 'list' }, rows.map((r) => r.el)));
+    if (at >= 0) rows[Math.min(at, rows.length - 1)]!.el.querySelector<HTMLElement>('.drow__main')!.focus();
   };
   const load = () => void app.listDesigns().then((l) => { list = l; render(); }, () => { list = []; render(); });
   const s = openSheet({ title: 'My designs', body, opener, width: 640, onClose: () => { rows.forEach((r) => r.destroy()); refresh = null; } });

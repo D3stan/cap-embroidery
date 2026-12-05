@@ -15,12 +15,12 @@ const open = async (page: Page) => {
 };
 const menu = async (page: Page, trigger: string | RegExp, item: string) => {
   await expect(page.getByRole('menu')).toHaveCount(0); // a closing menu lingers 100 ms
-  await page.getByRole('button', { name: trigger }).first().click();
+  await page.getByRole('banner').getByRole('button', { name: trigger }).first().click();
   await page.getByRole('menuitem', { name: item }).click();
 };
 const nameIs = (page: Page, n: string) => expect(page.locator('.topbar__name-text')).toHaveText(n);
 const saveAs = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: /^(My design|Weekend Club)/ }).click();
+  await page.getByRole('banner').getByRole('button', { name: /^(My design|Weekend Club)/ }).click();
   await page.getByRole('menuitem', { name: /^Save(?! as)/ }).click();
   await page.getByRole('textbox', { name: 'Design name' }).fill(name);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -43,7 +43,7 @@ test('save, rename, duplicate, delete with undo, My designs, no overflow', async
   await expect(page.locator('dialog')).toHaveCount(0);
 
   // first save asks for a name, prefilled from the text
-  await page.getByRole('button', { name: /^My design/ }).click();
+  await page.getByRole('banner').getByRole('button', { name: /^My design/ }).click();
   await expect(page.getByRole('menu')).toBeVisible();
   await settle(page);
   await shot(page, 'design-menu', proj);
@@ -171,15 +171,15 @@ test('More menu and the menus are accessible', async ({ page }, info) => {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(more).toBeFocused();
-  await page.getByRole('button', { name: /^My design/ }).click();
-  await expect(page.getByRole('menuitem')).toHaveCount(5);
+  await page.getByRole('banner').getByRole('button', { name: /^My design/ }).click();
+  await expect(page.getByRole('menuitem')).toHaveCount(6);
   await expect(page.locator('.menu__note')).toHaveText('Saved on this device');
 });
 
 test('blocked storage: Save explains, My designs says so, app still works', async ({ page }, info) => {
   await page.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true }); });
   const errors = await open(page);
-  await page.getByRole('button', { name: /^My design/ }).click();
+  await page.getByRole('banner').getByRole('button', { name: /^My design/ }).click();
   await expect(page.locator('.menu__note')).toContainText('Not saved: storage blocked');
   await settle(page);
   await shot(page, 'blocked', info.project.name);

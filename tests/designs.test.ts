@@ -6,7 +6,8 @@ import { stubEngine } from './helpers';
 import * as store from '../src/storage';
 import { formatSaved } from '../src/ui/components/designRow';
 import { toast } from '../src/ui/components/toast';
-import { defaultName, mount as mountMenus, session, setCurrent } from '../src/ui/menus';
+import { defaultName, keepUnsaved, mount as mountMenus, resetHistory, session, setCurrent } from '../src/ui/menus';
+import { history } from '../src/ui/history';
 import { mount as mountDesigns } from '../src/ui/sheets/myDesigns';
 import { mount as mountTopbar } from '../src/ui/topbar';
 import { createStore } from '../src/ui/store';
@@ -78,13 +79,20 @@ describe('helpers', () => {
   });
 });
 
+describe('export without storage', () => {
+  it('exportCurrent builds a design file from memory and it imports back', async () => {
+    const json = JSON.parse(await store.exportCurrent(clamp({ text: 'ABC' }), { bytes: new Uint8Array([1, 2]).buffer, type: 'image/png', name: 'l.png' }).text());
+    expect(json).toMatchObject({ app: 'cap-embroidery', designs: [{ name: 'ABC', state: { text: 'ABC' }, logo: { name: 'l.png' } }] });
+  });
+});
+
 describe('menus', () => {
-  it('design menu lists the five items and the storage note; More sets aria-haspopup', () => {
+  it('design menu lists the six items and the storage note; More sets aria-haspopup', () => {
     const { ctx } = setup();
     const more = $('[aria-label="More"]');
     expect(more.getAttribute('aria-haspopup')).toBe('menu');
     ctx.cmd.emit('design-menu', $('.topbar__name'));
-    expect([...document.querySelectorAll('.menu [role=menuitem] .menu__label')].map((n) => n.textContent)).toEqual(['Save', 'Save as copy', 'Rename', 'Compare…', 'My designs…']);
+    expect([...document.querySelectorAll('.menu [role=menuitem] .menu__label')].map((n) => n.textContent)).toEqual(['Save', 'Save as copy', 'Rename', 'Export file', 'Compare…', 'My designs…']);
     expect($('.menu__note').textContent).toBe('Saved on this device');
   });
   it('More menu has Compare, Share link and About', () => {
@@ -266,6 +274,58 @@ describe('My designs', () => {
     input2.dispatchEvent(new Event('change'));
     await flush();
     expect($('.toast[role=alert] .toast__msg').textContent).toBe('That file is not a Cap Embroidery design.');
+  });
+
+  it('keepUnsaved: nothing for the default design, a backup when never saved or edited since the save, abort on errors', async () => {
+    const { ctx, saveDesign } = setup();
+    await keepUnsaved(ctx);
+    expect(saveDesign).not.toHaveBeenCalled(); // default design, never saved
+    (ctx.engine as unknown as { get(): unknown }).get = () => clamp({ text: 'Edited' });
+    await keepUnsaved(ctx);
+    expect(saveDesign).toHaveBeenLastCalledWith(expect.stringMatching(/^Unsaved work /));
+    saveDesign.mockClear();
+    await store.saveDesign('Saved', clamp({ text: 'Edited' }), undefined, undefined, { id: 's' });
+    setCurrent('s', 'Saved');
+    await keepUnsaved(ctx);
+    expect(saveDesign).not.toHaveBeenCalled(); // same as the saved record
+    (ctx.engine as unknown as { get(): unknown }).get = () => clamp({ text: 'Edited more' });
+    await keepUnsaved(ctx);
+    expect(saveDesign).toHaveBeenCalledTimes(1); // edited since the save
+    saveDesign.mockRejectedValueOnce(new Error('Not enough space on this device.'));
+    await expect(keepUnsaved(ctx)).rejects.toThrow('space');
+  });
+
+  it('opening a design aborts when the backup fails, and clears undo history when it loads', async () => {
+    const { ctx, app, saveDesign } = setup();
+    (ctx.engine as unknown as { get(): unknown }).get = () => clamp({ text: 'Edited' });
+    await store.saveDesign('One', clamp({}), undefined, undefined, { id: 'o' });
+    history.forSide('a').record({ state: clamp({}), assets: { logo: null, font: null } }, 'k');
+    ctx.store.set({ canUndo: true });
+    saveDesign.mockRejectedValueOnce(new Error('Not enough space on this device.'));
+    await open(ctx);
+    $('.drow__main').click();
+    await flush();
+    expect(app.loadDesign).not.toHaveBeenCalled();
+    expect($('.toast[role=alert] .toast__msg').textContent).toMatch(/space/);
+    $('.drow__main').click();
+    await flush();
+    expect(app.loadDesign).toHaveBeenCalled();
+    expect(history.forSide('a').canUndo()).toBe(false);
+    expect(ctx.store.get().canUndo).toBe(false);
+    resetHistory(ctx);
+  });
+
+  it('focus stays in the list when it is rebuilt after a change', async () => {
+    const { ctx, app } = setup();
+    await store.saveDesign('A', clamp({}), undefined, undefined, { id: 'a' });
+    await store.saveDesign('B', clamp({}), undefined, undefined, { id: 'b' });
+    await open(ctx);
+    const more = document.querySelector<HTMLElement>('.drow__more')!;
+    more.focus();
+    await app.renameDesign('a', 'A2');
+    await flush();
+    expect(document.activeElement?.classList.contains('drow__main')).toBe(true);
+    expect(document.activeElement?.closest('.drow')).toBeTruthy();
   });
 
   it('default text is unaffected by DEFAULTS import (sanity)', () => { expect(DEFAULTS.text).toBe('Weekend Club'); });
