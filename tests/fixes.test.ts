@@ -3,7 +3,7 @@ import type { CheckReport, DesignState, Finding } from '../src/engine/types';
 import { cardsFor, fixesFor } from '../src/ui/fixes';
 import { DEFAULTS } from '../src/state';
 
-const st = (o: Partial<DesignState> = {}): DesignState => Object.freeze({ ...DEFAULTS, ...o }) as DesignState;
+const st = (o: Partial<DesignState> = {}): DesignState => Object.freeze({ ...DEFAULTS, capH: 8.2, ...o }) as DesignState;
 const fi = (o: Partial<Finding> & Pick<Finding, 'code'>): Finding => ({ level: 'FAIL', part: 'text', msg: o.code, ...o });
 const rep = (o: Partial<CheckReport> = {}): CheckReport => ({ findings: [], inkW: 38.2, inkH: 5.5, pass: false, ...o });
 const patches = (f: Finding, s: DesignState, r = rep()) => fixesFor(f, s, r).fixes.map((x) => [x.label, x.patch]);
@@ -107,7 +107,7 @@ describe('fixesFor (03-ux 7.4.1)', () => {
     expect(fixesFor(f, s, r)).toEqual(fixesFor(f, s, r));
     expect(s).toEqual(st(MONT));
   });
-  it('default letter height is 8.2 mm', () => expect(DEFAULTS.capH).toBe(8.2));
+  it('default letter height is 8.6 mm', () => expect(DEFAULTS.capH).toBe(8.6));
 });
 
 describe('cardsFor', () => {
