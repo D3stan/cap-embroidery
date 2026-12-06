@@ -70,7 +70,9 @@ describe('fixesFor (03-ux 7.4.1)', () => {
     const f = fi({ code: 'counter', count: 5, value: 0.7, limit: 1.2 });
     expect(fixesFor(f, st(MONT), rep()).title).toBe('Holes in 5 letters will fill in');
     expect(patches(f, st(MONT))).toEqual([['Make letters bigger', { capH: 9.9 }], ['Make lighter', { weight: 500 }]]);
-    expect(patches(f, st({ fontId: 'montserrat', weight: 400 })).map((x) => x[0])).toEqual(['Make letters bigger']);
+    expect(patches(f, st({ fontId: 'montserrat', weight: 400 })).map((x) => x[0])).toEqual(['Make letters bigger', 'Choose another font']);
+    // Pacifico at the largest size: nothing left to press but another font (#33)
+    expect(fixesFor(f, st({ fontId: 'pacifico', weight: 400, capH: 12 }), rep()).fixes).toEqual([{ id: 'font', label: 'Choose another font', msg: '', nav: 'font' }]);
     const lg = fi({ code: 'counter', part: 'logo' });
     expect(fixesFor(lg, st(), rep()).title).toBe('Small holes in your logo will fill in');
     expect(patches(lg, st())).toEqual([['Make logo bigger', { logoSize: 6 }]]);
@@ -80,7 +82,9 @@ describe('fixesFor (03-ux 7.4.1)', () => {
     expect(fixesFor(f, st(), rep()).title).toBe('Letters are too close and will run together');
     expect(patches(f, st(MONT))).toEqual([['More letter spacing', { tracking: 0.1 }], ['Make lighter', { weight: 500 }]]);
     expect(patches(f, st({ tracking: 0.28 }))).toEqual([['More letter spacing', { tracking: 0.3 }], ['Make lighter', { weight: 400 }]]);
-    expect(patches(f, st({ tracking: 0.3 })).map((x) => x[0])).toEqual(['Make lighter']);
+    expect(patches(f, st({ tracking: 0.3 })).map((x) => x[0])).toEqual(['Make lighter', 'Choose another font']);
+    // script face: spacing only pulls the joins apart, so it is never offered (#33)
+    expect(fixesFor(f, st({ fontId: 'pacifico', weight: 400 }), rep()).fixes.map((x) => x.id)).toEqual(['font']);
     const lg = fi({ code: 'merge', part: 'logo' });
     expect(fixesFor(lg, st(), rep()).title).toBe('Parts of your logo are too close');
     expect(patches(lg, st())).toEqual([['Make logo bigger', { logoSize: 6 }]]);
