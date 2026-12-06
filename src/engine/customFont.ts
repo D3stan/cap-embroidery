@@ -52,10 +52,9 @@ export async function loadCustomFontFile(
     throw new Error("Couldn't read this font file; it may be damaged.");
   }
 
-  const names = parsed.names as unknown as Record<string, Record<string, string> | undefined>;
   const fileName = file instanceof ArrayBuffer || !('name' in file) ? '' : String(file.name);
   const name =
-    (names.fullName?.en || names.fontFamily?.en || fileName.replace(/\.[^.]*$/, '') || '').trim().slice(0, 60) ||
+    (parsed.getEnglishName('fullName') || parsed.getEnglishName('fontFamily') || fileName.replace(/\.[^.]*$/, '') || '').trim().slice(0, 60) ||
     'Custom font';
 
   const notes: string[] = [];
