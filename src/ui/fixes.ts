@@ -29,7 +29,8 @@ export function fixesFor(f: Finding, state: DesignState, report: Pick<CheckRepor
   const logo = f.part === 'logo';
   const v = f.value, lim = f.limit;
   const mm = (n: number | undefined) => `${fmt(n ?? 0)} mm`;
-  const weights = state.fontId === 'custom' ? [] : FACES[state.fontId].weights;
+  const face = state.fontId === 'custom' ? null : FACES[state.fontId];
+  const weights = face?.weights ?? [];
   const heavier = weights.find((w) => w > state.weight);
   const lighter = [...weights].reverse().find((w) => w < state.weight);
   const key = logo ? 'logoSize' : 'capH';
@@ -47,6 +48,8 @@ export function fixesFor(f: Finding, state: DesignState, report: Pick<CheckRepor
   };
   const heavy = (): Fix | null => (heavier == null || logo ? null : { id: 'bolder', label: 'Make bolder', msg: 'Made letters bolder', patch: { weight: heavier } });
   const light = (): Fix | null => (lighter == null || logo ? null : { id: 'lighter', label: 'Make lighter', msg: 'Made letters lighter', patch: { weight: lighter } });
+  // last resort for holes and close parts: only shown when fewer than 2 real fixes remain (e.g. Pacifico at max size)
+  const font = (): Fix | null => (logo ? null : { id: 'font', label: 'Choose another font', msg: '', nav: 'font' });
   const make = (title: string, why: string, ...fx: (Fix | null)[]): FixInfo => {
     const fixes = fx.filter((x): x is Fix => !!x).slice(0, 2);
     return { title, why, fixes, hint: fixes.length ? undefined : logo ? HINT_LOGO : HINT_TEXT };
@@ -92,13 +95,13 @@ export function fixesFor(f: Finding, state: DesignState, report: Pick<CheckRepor
     case 'counter': {
       const n = f.count ?? 0;
       return make(logo ? 'Small holes in your logo will fill in' : (n === 1 ? 'Hole in 1 letter will fill in' : `Holes in ${n || 'some'} letters will fill in`),
-        v == null ? `Like the hole in e, a or o: they need to be at least ${fmt(lim ?? 1.2)} mm wide.` : `Like the hole in e, a or o: ${mm(v)}, need ${fmt(lim ?? 1.2)} mm.`, bigger(bigLabel, cur * 1.2), light());
+        v == null ? `Like the hole in e, a or o: they need to be at least ${fmt(lim ?? 1.2)} mm wide.` : `Like the hole in e, a or o: ${mm(v)}, need ${fmt(lim ?? 1.2)} mm.`, bigger(bigLabel, cur * 1.2), light(), font());
     }
     case 'merge': {
-      const spacing = logo ? null : clamped(state, { tracking: Math.round((state.tracking + 0.04) * 1000) / 1000 });
+      const spacing = logo || face?.script ? null : clamped(state, { tracking: Math.round((state.tracking + 0.04) * 1000) / 1000 });
       return make(logo ? 'Parts of your logo are too close' : 'Letters are too close and will run together', 'They may stitch into one blob.',
         logo ? bigger(bigLabel, cur * 1.2) : spacing && { id: 'spacing', label: 'More letter spacing', msg: 'Added letter spacing', patch: spacing },
-        light());
+        light(), font());
     }
     case 'thin-joins':
       return { title: logo ? 'Fine details in your logo are thin' : 'Serifs and joins are thin',
