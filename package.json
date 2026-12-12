@@ -16,7 +16,7 @@
     "screenshots": "README=1 playwright test e2e/readme.spec.ts --grep @readme --project=phone-light --project=desktop-dark --workers=1"
   },
   "dependencies": {
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "opentype.js": "2.0.0",
     "three": "^0.187.0"
   },
@@ -29,7 +29,7 @@
     "fake-indexeddb": "^6.2.9",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }
