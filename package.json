@@ -16,20 +16,20 @@
     "screenshots": "README=1 playwright test e2e/readme.spec.ts --grep @readme --project=phone-light --project=desktop-dark --workers=1"
   },
   "dependencies": {
-    "fflate": "^0.8.3",
-    "opentype.js": "2.0.0",
+    "fflate": "^0.8.4",
+    "opentype.js": "2.0.2",
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "^1.65.2",
-    "@types/node": "^26.6.11",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
     "@types/opentype.js": "^1.3.10",
     "@types/three": "^0.187.0",
     "fake-indexeddb": "^6.2.9",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }
